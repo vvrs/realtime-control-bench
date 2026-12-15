@@ -18,10 +18,10 @@ algorithms:
 
 In [`spec/generate.py`](../spec/generate.py):
 
-- compute any matrices or constants once and add them to the writers (`params.json`, `.h`, `.rs`, `.jl`, `.js`). Prefix the names with the algorithm id (`ILQR_...`);
+- compute any matrices or constants once in `build`, and name them for the compiled languages in `constants`. Every params file then has them. Prefix the names with the algorithm id (`ILQR_...`);
 - write a straightforward NumPy reference implementation and store its full output after each of the `calls` updates in `reference[<id>]`, one list per call. Choose enough calls to reach every branch, such as a limit that only acts later.
 
-Then run `python spec/generate.py` and commit `generated/`. CI fails if `generated/` is stale.
+Then run `python spec/generate.py` and commit `generated/`. CI fails if any file in `generated/` is stale or edited by hand.
 
 Keep the reference simple and obviously correct; speed is the implementations' job. Use fixed iteration counts rather than tolerance-based stopping, so every language does the same amount of work.
 

@@ -31,7 +31,7 @@ Run `make check` and add the label to `IMPL` in [`site/bench.js`](../site/bench.
 ## A new language
 
 1. Create `impl/<language>/` with a runner that accepts `{bench,check,list} [--quick] [--algos a,b] [--impls x,y] [--out FILE]` and writes JSON lines exactly as in [results-format.md](results-format.md).
-2. Emit `generated/params.<ext>` from `spec/generate.py`.
+2. Add a writer for `generated/params.<ext>` to `render` in `spec/generate.py`; `--check` covers it from then on.
 3. Add `check-*` and `bench-*` lines to the [`Makefile`](../Makefile), the toolchain to the [CI workflow](../.github/workflows/ci.yml) and the [Dockerfile](../docker/Dockerfile).
 4. Give the language a colour in `LANGC` in `site/bench.js`.
 

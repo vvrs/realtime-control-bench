@@ -193,10 +193,9 @@ def _mpc_nb(N):
 # ---- QP libraries on the sparse (uncondensed) formulation of the same problem
 def _sparse_qp(N):
     import scipy.sparse as sp
-    from scipy.linalg import solve_discrete_are
     A = np.array(P["A"]); B = np.array(P["B"]).reshape(4, 1)
     Qd = np.diag(P["Q"]); Rd = P["R"]
-    Pt = solve_discrete_are(A, B, Qd, np.array([[Rd]]))
+    Pt = np.array(P["Pt"])
     nx = 4
     Pm = sp.block_diag([sp.csc_matrix((nx, nx)), sp.kron(sp.eye(N - 1), Qd), Pt, sp.kron(sp.eye(N), Rd)], format="csc")
     nX = (N + 1) * nx

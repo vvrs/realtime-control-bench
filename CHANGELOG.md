@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - `check` now runs the same control update that `bench` times, for several calls, and compares its full output. Before, MPPI's check covered only a single noise-free rollout, so errors in the threading, weights or update went unnoticed.
 - MPPI clamps its stored input sequence to the input limit in every language; only JavaScript did before. MPPI timings from earlier result sets are not directly comparable.
 - Check records and `generated/reference.json` hold one list per call.
+- `spec/generate.py --check` covers every file in `generated/`. Before, a stale or hand-edited `.h`, `.rs`, `.jl` or `.js` file passed.
+- The Python QP-library implementations read the terminal cost from `generated/params.json` instead of recomputing it.
 
 ## [0.1.0] - 2026-12-14
 
