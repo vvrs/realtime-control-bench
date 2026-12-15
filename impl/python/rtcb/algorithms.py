@@ -1,8 +1,9 @@
 """Python implementations of every benchmark algorithm: plain Python, NumPy, Numba, and QP libraries.
 
-Each entry in REGISTRY is an `Impl`: `make()` returns the zero-argument callable that gets timed, and
-`check()` returns the values tools/validate.py compares with generated/reference.json.
-To add an algorithm or a variant, write the two functions and append an `Impl`.
+Each entry in REGISTRY is an `Impl`: `make(noise)` returns a control update, the zero-argument callable that gets
+timed. It returns its full output, which is what `check` mode records for tools/validate.py.
+`noise` is None for random draws, or the K x N array of fixed noise that `check` uses; only MPPI reads it.
+To add an algorithm or a variant, write the factory and append an `Impl`.
 """
 from __future__ import annotations
 
@@ -29,8 +30,7 @@ class Impl:
     impl: str            # implementation id, e.g. "py-numpy"
     lib: str             # library / variant label
     algo: str            # algorithm id from spec/algorithms.yaml
-    make: Callable[[], Callable[[], object]]
-    check: Callable[[], list]
+    make: Callable[[np.ndarray | None], Callable[[], object]]
     batch: int = 1
     scale: float = 1.0   # time-budget multiplier for very slow variants
     kw: dict = field(default_factory=dict)
@@ -87,13 +87,6 @@ def _pid_bench(factory, ys):
         k[0] = (k[0] + 1) & 1023
         return step(1.0, ys[k[0]])
     return fn
-
-
-def _pid_check(factory, ys):
-    step = factory(); u = 0.0; s = 0.0
-    for k in range(1, 1001):
-        u = float(step(1.0, ys[k & 1023])); s += u
-    return [u, s]
 
 
 # ============================================================ LQR (4x12 state feedback)
@@ -270,17 +263,24 @@ def _rollout_py(Un, e, x0):
     return c
 
 
-def _mppi_py():
+FIXED_NOISE = SIG * np.array(P["mppi_noise"])[np.arange(KS * NS) % len(P["mppi_noise"])].reshape(KS, NS)
+
+
+def _mppi_py(noise=None):
     Un = [0.0] * NS; rnd = random.Random(1); x0 = list(X0)
+    if noise is None:
+        def draw(k): return [rnd.gauss(0.0, SIG) for _ in range(NS)]
+    else:
+        draw = noise.tolist().__getitem__
     def solve():
         S = [0.0] * KS; E = []
         for k in range(KS):
-            ek = [rnd.gauss(0.0, SIG) for _ in range(NS)]
+            ek = draw(k)
             S[k] = _rollout_py(Un, ek, x0); E.append(ek)
         smin = min(S); w = [math.exp(-(s - smin) / LAM) for s in S]; ws = sum(w)
         for t in range(NS):
-            Un[t] += sum(w[k] * E[k][t] for k in range(KS)) / ws
-        return Un[0]
+            Un[t] = min(max(Un[t] + sum(w[k] * E[k][t] for k in range(KS)) / ws, -UMAX), UMAX)
+        return Un
     return solve
 
 
@@ -298,14 +298,18 @@ def _rollout_np(Un, E, x0):
     return S
 
 
-def _mppi_np():
+def _mppi_np(noise=None):
     st = {"Un": np.zeros(NS)}; rng = np.random.default_rng(1)
+    if noise is None:
+        def draw(): return rng.standard_normal((KS, NS)) * SIG
+    else:
+        def draw(): return noise
     def solve():
-        E = rng.standard_normal((KS, NS)) * SIG
+        E = draw()
         S = _rollout_np(st["Un"], E, X0)
         w = np.exp(-(S - S.min()) / LAM)
-        st["Un"] = st["Un"] + (w @ E) / w.sum()
-        return st["Un"][0]
+        st["Un"] = np.clip(st["Un"] + (w @ E) / w.sum(), -UMAX, UMAX)
+        return st["Un"]
     return solve
 
 
@@ -333,7 +337,7 @@ def _mppi_nb_kernels(parallel):
             S[kk] = c
 
     @njit
-    def noise(E):
+    def draw(E):
         for i in range(E.shape[0]):
             for j in range(E.shape[1]):
                 E[i, j] = np.random.standard_normal() * SIG
@@ -347,48 +351,45 @@ def _mppi_nb_kernels(parallel):
             a = 0.0
             for kk in range(E.shape[0]):
                 a += w[kk] * E[kk, t]
-            Un[t] += a / ws
-    _MPPI_NB[parallel] = (rollouts, noise, update)
+            Un[t] = min(max(Un[t] + a / ws, -umax), umax)
+    _MPPI_NB[parallel] = (rollouts, draw, update)
     return _MPPI_NB[parallel]
 
 
-def _mppi_nb(parallel=False):
-    rollouts, noise, update = _mppi_nb_kernels(parallel)
+def _mppi_nb(noise=None, parallel=False):
+    rollouts, draw, update = _mppi_nb_kernels(parallel)
     Un = np.zeros(NS); E = np.zeros((KS, NS)); S = np.zeros(KS)
+    if noise is not None:
+        def draw(E): E[:] = noise
     def solve():
-        noise(E); rollouts(Un, X0, E, S); update(Un, E, S); return Un[0]
+        draw(E); rollouts(Un, X0, E, S); update(Un, E, S); return Un
     return solve
-
-
-def _mppi_nb_check(parallel):
-    rollouts, _, _ = _mppi_nb_kernels(parallel)
-    S = np.zeros(1); rollouts(np.zeros(NS), X0, np.zeros((1, NS)), S); return [float(S[0])]
 
 
 # ============================================================ registry
 def _registry() -> list[Impl]:
     reg: list[Impl] = [
-        Impl("py-pure", "plain", "pid", lambda: _pid_bench(_pid_py, YM), lambda: _pid_check(_pid_py, YM), batch=200),
-        Impl("py-numpy", "NumPy", "pid", lambda: _pid_bench(_pid_np, YMn), lambda: _pid_check(_pid_np, YMn), batch=50),
-        Impl("py-numba", "Numba", "pid", lambda: _pid_bench(_pid_nb, YMn), lambda: _pid_check(_pid_nb, YMn), batch=200),
-        Impl("py-pure", "plain", "lqr", _lqr_py, lambda: list(_lqr_py()()), batch=50),
-        Impl("py-numpy", "NumPy", "lqr", _lqr_np, lambda: _lqr_np()().tolist(), batch=200),
-        Impl("py-numba", "Numba", "lqr", _lqr_nb, lambda: _lqr_nb()().tolist(), batch=200),
+        Impl("py-pure", "plain", "pid", lambda noise: _pid_bench(_pid_py, YM), batch=200),
+        Impl("py-numpy", "NumPy", "pid", lambda noise: _pid_bench(_pid_np, YMn), batch=50),
+        Impl("py-numba", "Numba", "pid", lambda noise: _pid_bench(_pid_nb, YMn), batch=200),
+        Impl("py-pure", "plain", "lqr", lambda noise: _lqr_py(), batch=50),
+        Impl("py-numpy", "NumPy", "lqr", lambda noise: _lqr_np(), batch=200),
+        Impl("py-numba", "Numba", "lqr", lambda noise: _lqr_nb(), batch=200),
     ]
     for N in (10, 20, 40):
         reg += [
-            Impl("py-pure", "plain", f"mpc{N}", lambda N=N: _mpc_py(N), lambda N=N: list(_mpc_py(N)()), scale=1.6 if N < 40 else 3.2, kw={"nmin": 5}),
-            Impl("py-numpy", "NumPy", f"mpc{N}", lambda N=N: _mpc_np(N), lambda N=N: _mpc_np(N)().tolist(), scale=1.2),
-            Impl("py-numba", "Numba", f"mpc{N}", lambda N=N: _mpc_nb(N), lambda N=N: _mpc_nb(N)().tolist()),
-            Impl("py-osqp", "OSQP, sparse QP", f"mpc{N}", lambda N=N: _osqp(N), lambda N=N: _osqp(N)().tolist()),
-            Impl("py-cvxpy", "cvxpy → OSQP", f"mpc{N}", lambda N=N: _cvxpy(N), lambda N=N: _cvxpy(N)().tolist(), scale=1.6, kw={"nmax": 800}),
-            Impl("py-clarabel", "Clarabel, sparse QP", f"mpc{N}", lambda N=N: _clarabel(N), lambda N=N: _clarabel(N)().tolist()),
+            Impl("py-pure", "plain", f"mpc{N}", lambda noise, N=N: _mpc_py(N), scale=1.6 if N < 40 else 3.2, kw={"nmin": 5}),
+            Impl("py-numpy", "NumPy", f"mpc{N}", lambda noise, N=N: _mpc_np(N), scale=1.2),
+            Impl("py-numba", "Numba", f"mpc{N}", lambda noise, N=N: _mpc_nb(N)),
+            Impl("py-osqp", "OSQP, sparse QP", f"mpc{N}", lambda noise, N=N: _osqp(N)),
+            Impl("py-cvxpy", "cvxpy → OSQP", f"mpc{N}", lambda noise, N=N: _cvxpy(N), scale=1.6, kw={"nmax": 800}),
+            Impl("py-clarabel", "Clarabel, sparse QP", f"mpc{N}", lambda noise, N=N: _clarabel(N)),
         ]
     reg += [
-        Impl("py-pure", "plain", "mppi", _mppi_py, lambda: [_rollout_py([0.0] * NS, [0.0] * NS, list(X0))], scale=2.4, kw={"nmin": 10, "nmax": 40, "ncold": 3}),
-        Impl("py-numpy", "NumPy", "mppi", _mppi_np, lambda: [float(_rollout_np(np.zeros(NS), np.zeros((1, NS)), X0)[0])], scale=1.2, kw={"nmax": 1000}),
-        Impl("py-numba", "Numba", "mppi", lambda: _mppi_nb(False), lambda: _mppi_nb_check(False), scale=1.2, kw={"nmax": 1500}),
-        Impl("py-numba-par", "Numba, all threads", "mppi", lambda: _mppi_nb(True), lambda: _mppi_nb_check(True), scale=1.2, kw={"nmax": 1500}),
+        Impl("py-pure", "plain", "mppi", _mppi_py, scale=2.4, kw={"nmin": 10, "nmax": 40, "ncold": 3}),
+        Impl("py-numpy", "NumPy", "mppi", _mppi_np, scale=1.2, kw={"nmax": 1000}),
+        Impl("py-numba", "Numba", "mppi", _mppi_nb, scale=1.2, kw={"nmax": 1500}),
+        Impl("py-numba-par", "Numba, all threads", "mppi", lambda noise: _mppi_nb(noise, parallel=True), scale=1.2, kw={"nmax": 1500}),
     ]
     return reg
 

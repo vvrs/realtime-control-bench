@@ -1,6 +1,17 @@
 //! Timing harness, same protocol as the other languages (see docs/methodology.md).
+use std::hint::black_box;
 use std::io::Write;
 use std::time::Instant;
+
+/// One control update: what `bench` times and `check` validates.
+pub trait ControlUpdate {
+    /// Runs the update once and returns its full output.
+    fn update(&mut self) -> &[f64];
+}
+
+/// MPPI's noise: random for `bench`, fixed for `check`. Other algorithms have none.
+#[derive(Clone, Copy)]
+pub enum NoiseKind { Random, Fixed }
 
 #[derive(Clone, Copy)]
 pub struct Budget { pub seconds: f64, pub nmax: usize, pub nmin: usize, pub ncold: usize }
@@ -12,8 +23,9 @@ impl Budget {
 fn js(v: &[f64]) -> String { v.iter().map(|x| format!("{:.1}", x)).collect::<Vec<_>>().join(",") }
 
 #[allow(clippy::too_many_arguments)]
-pub fn bench(out: &mut dyn Write, imp: &str, lib: &str, algo: &str, f: &mut dyn FnMut(), b: Budget, batch: usize, scale: f64, nmax: usize) {
+pub fn bench(out: &mut dyn Write, imp: &str, lib: &str, algo: &str, c: &mut dyn ControlUpdate, b: Budget, batch: usize, scale: f64, nmax: usize) {
     let secs = b.seconds * scale;
+    let mut f = || { black_box(c.update()); };
     let mut cold = Vec::new(); let mut acc = 0.0;
     for _ in 0..b.ncold {
         let t = Instant::now(); f(); let d = t.elapsed().as_nanos() as f64;
@@ -36,7 +48,9 @@ pub fn bench(out: &mut dyn Write, imp: &str, lib: &str, algo: &str, f: &mut dyn 
     println!("  {:15} {:7} n={:5}  p50={:11.3} us  p99={:11.3} us  first={:10.1} us", imp, algo, n, c[n / 2] / 1e3, c[((n as f64 * 0.99) as usize).min(n - 1)] / 1e3, cold[0] / 1e3);
 }
 
-pub fn check(out: &mut dyn Write, imp: &str, algo: &str, v: &[f64]) {
-    let vals = v.iter().map(|x| format!("{:e}", x)).collect::<Vec<_>>().join(",");
+/// Runs the control update `bench` times, `calls` times in a row, and records the full output of every call.
+pub fn check(out: &mut dyn Write, imp: &str, algo: &str, c: &mut dyn ControlUpdate, calls: usize) {
+    let row = |v: &[f64]| format!("[{}]", v.iter().map(|x| format!("{:e}", x)).collect::<Vec<_>>().join(","));
+    let vals = (0..calls).map(|_| row(c.update())).collect::<Vec<_>>().join(",");
     writeln!(out, "{{\"impl\":\"{}\",\"lang\":\"Rust\",\"algo\":\"{}\",\"value\":[{}]}}", imp, algo, vals).unwrap();
 }

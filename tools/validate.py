@@ -2,7 +2,7 @@
 
     python tools/validate.py build/checks/*.jsonl
 
-Each input line is {"impl", "lang", "algo", "value": [...]} as written by `<runner> check`.
+Each input line is {"impl", "lang", "algo", "value": [[...], ...]} as written by `<runner> check`, one list per call.
 Exit status is non-zero if any implementation disagrees with the reference beyond the tolerance in spec/algorithms.yaml.
 """
 from __future__ import annotations

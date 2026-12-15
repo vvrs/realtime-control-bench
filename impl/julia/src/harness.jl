@@ -9,7 +9,9 @@ struct Budget
 end
 const FULL = Budget(2.5, 5000, 8, 40)
 const QUICK = Budget(0.05, 50, 3, 3)
-const SINK = Ref(0.0)   # results go here so the compiler cannot drop the work
+
+# One timed call. The whole output counts as used, so the compiler cannot drop any of the work.
+@inline run!(f::F) where {F} = (Base.donotdelete(f()); nothing)
 
 fmt1(x) = @sprintf("%.1f", x)
 
@@ -19,7 +21,7 @@ function bench(io::IO, impl, lib, algo, f::F, b::Budget; batch::Int=1, scale::Fl
     secs = b.seconds * scale
     cold = isnan(first_ns) ? Float64[] : [first_ns]; acc = isnan(first_ns) ? 0.0 : first_ns
     for _ in 1:b.ncold                         # the first call includes JIT compilation
-        t = time_ns(); f(); d = Float64(time_ns() - t)
+        t = time_ns(); run!(f); d = Float64(time_ns() - t)
         push!(cold, d); acc += d
         acc > secs * 0.4e9 && break
     end
@@ -30,7 +32,7 @@ function bench(io::IO, impl, lib, algo, f::F, b::Budget; batch::Int=1, scale::Fl
     for i in 1:n
         t = time_ns()
         for _ in 1:batch
-            f()
+            run!(f)
         end
         s[i] = (time_ns() - t) / batch
     end
@@ -43,6 +45,8 @@ function bench(io::IO, impl, lib, algo, f::F, b::Budget; batch::Int=1, scale::Fl
     flush(stdout)
 end
 
-function check(io::IO, impl, algo, v)
-    println(io, "{\"impl\":\"", impl, "\",\"lang\":\"Julia\",\"algo\":\"", algo, "\",\"value\":[", join(repr.(Float64.(v)), ","), "]}")
+# Runs the control update `bench` times, `calls` times in a row, and records the full output of every call.
+function check(io::IO, impl, algo, f, calls::Int)
+    rows = [string("[", join(repr.(Float64.(vcat(f()))), ","), "]") for _ in 1:calls]
+    println(io, "{\"impl\":\"", impl, "\",\"lang\":\"Julia\",\"algo\":\"", algo, "\",\"value\":[", join(rows, ","), "]}")
 end

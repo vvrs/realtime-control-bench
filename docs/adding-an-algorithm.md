@@ -11,7 +11,7 @@ algorithms:
   - id: ilqr            # short, lowercase; used in file names and on the page
     name: iLQR N=50
     summary: Iterative LQR on the nonlinear cart-pole, 5 iterations from a zero initial guess.
-    check: {what: "first 10 inputs after 5 iterations", rtol: 1.0e-8}
+    check: {calls: 2, what: "U (50 values), each call from a zero guess", rtol: 1.0e-8}
 ```
 
 ## 2. Generate its data and reference output
@@ -19,7 +19,7 @@ algorithms:
 In [`spec/generate.py`](../spec/generate.py):
 
 - compute any matrices or constants once and add them to the writers (`params.json`, `.h`, `.rs`, `.jl`, `.js`). Prefix the names with the algorithm id (`ILQR_...`);
-- write a straightforward NumPy reference implementation and store its output in `reference[<id>]`.
+- write a straightforward NumPy reference implementation and store its full output after each of the `calls` updates in `reference[<id>]`, one list per call. Choose enough calls to reach every branch, such as a limit that only acts later.
 
 Then run `python spec/generate.py` and commit `generated/`. CI fails if `generated/` is stale.
 
@@ -27,7 +27,7 @@ Keep the reference simple and obviously correct; speed is the implementations' j
 
 ## 3. Implement it in at least one language
 
-See [adding-an-implementation.md](adding-an-implementation.md). The Python package is the easiest place to start: add a factory and a `check` function in [`impl/python/rtcb/algorithms.py`](../impl/python/rtcb/algorithms.py) and append an `Impl(...)` to the registry.
+See [adding-an-implementation.md](adding-an-implementation.md). The Python package is the easiest place to start: add a factory in [`impl/python/rtcb/algorithms.py`](../impl/python/rtcb/algorithms.py) and append an `Impl(...)` to the registry.
 
 ## 4. Validate and run
 

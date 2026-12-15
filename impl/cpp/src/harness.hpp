@@ -12,6 +12,10 @@ namespace rtcb {
 
 template <class T> inline void escape(T* p) { asm volatile("" : : "g"(p) : "memory"); }  // keep the optimizer honest
 
+struct Output { const double* data; std::size_t size; };  // the full output of one control update
+using ControlUpdate = std::function<Output()>;            // what `bench` times and `check` validates
+enum class Noise { random, fixed };                       // MPPI's noise source: random for `bench`, fixed for `check`
+
 struct Budget {
   double seconds = 2.5; int nmax = 5000, nmin = 8, ncold = 40;
   static Budget quick() { return {0.05, 50, 3, 3}; }
@@ -20,8 +24,9 @@ struct Budget {
 using clk = std::chrono::steady_clock;
 
 inline void bench(FILE* out, const std::string& impl, const std::string& lib, const std::string& algo,
-                  const std::function<void()>& fn, const Budget& b, int batch = 1, double scale = 1.0, int nmax = 0) {
+                  const ControlUpdate& update, const Budget& b, int batch = 1, double scale = 1.0, int nmax = 0) {
   const double secs = b.seconds * scale;
+  const auto fn = [&update] { escape(update().data); };  // the whole output counts as used
   std::vector<double> cold, s; double acc = 0;
   for (int i = 0; i < b.ncold; i++) {
     auto t = clk::now(); fn(); double d = std::chrono::duration<double, std::nano>(clk::now() - t).count();
@@ -49,9 +54,15 @@ inline void bench(FILE* out, const std::string& impl, const std::string& lib, co
   std::fflush(stdout);
 }
 
-inline void check(FILE* out, const std::string& impl, const std::string& algo, const std::vector<double>& v) {
+// Runs the control update `bench` times, `calls` times in a row, and records the full output of every call.
+inline void check(FILE* out, const std::string& impl, const std::string& algo, const ControlUpdate& update, int calls) {
   std::fprintf(out, "{\"impl\":\"%s\",\"lang\":\"C++\",\"algo\":\"%s\",\"value\":[", impl.c_str(), algo.c_str());
-  for (size_t i = 0; i < v.size(); i++) std::fprintf(out, i ? ",%.17g" : "%.17g", v[i]);
+  for (int c = 0; c < calls; c++) {
+    const Output o = update();
+    std::fprintf(out, c ? ",[" : "[");
+    for (std::size_t i = 0; i < o.size; i++) std::fprintf(out, i ? ",%.17g" : "%.17g", o.data[i]);
+    std::fprintf(out, "]");
+  }
   std::fprintf(out, "]}\n");
 }
 

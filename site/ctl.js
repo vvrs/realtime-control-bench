@@ -73,11 +73,11 @@
     };
   }
 
-  // MPPI on the nonlinear cart-pole
+  // MPPI on the nonlinear cart-pole. `rng` (anything with normal()) replaces the default random generator.
   function makeMPPI(o) {
     const { K, N, dt, sigma, lam, w, r, umax, p } = o;
     const E = new Float64Array(K * N), S = new Float64Array(K), W = new Float64Array(K), Un = new Float64Array(N);
-    const rng = makeRng(o.seed || 1);
+    const rng = o.rng || makeRng(o.seed || 1);
     const tot = p.mc + p.mp, pml = p.mp * p.l;
     return {
       Un, E, S, W,

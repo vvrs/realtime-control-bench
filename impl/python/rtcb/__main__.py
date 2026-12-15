@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 import warnings
 
-from .algorithms import REGISTRY
-from .harness import Budget, bench
+from .algorithms import FIXED_NOISE, REGISTRY
+from .harness import Budget, bench, check
+from .params import P
 
 
 def main(argv=None):
@@ -29,8 +29,7 @@ def main(argv=None):
     if a.mode == "check":
         for r in sel:
             try:
-                val = [float(v) for v in r.check()]
-                out.write(json.dumps({"impl": r.impl, "lang": "Python", "algo": r.algo, "value": val}) + "\n")
+                check(out, r.impl, "Python", r.algo, r.make(FIXED_NOISE), P["check_calls"][r.algo])
             except ImportError as e:
                 print(f"skip {r.impl}/{r.algo}: {e}", file=sys.stderr)
         return
@@ -43,7 +42,7 @@ def main(argv=None):
             pass
     for r in sel:
         try:
-            fn = r.make()
+            fn = r.make(None)
         except ImportError as e:
             print(f"skip {r.impl}/{r.algo}: {e}", file=sys.stderr); continue
         kw = {} if a.quick else r.kw

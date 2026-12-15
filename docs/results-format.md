@@ -22,8 +22,10 @@ A run is a directory `results/<run-id>/`:
 ## Check record (written by `check` mode, read by tools/validate.py)
 
 ```json
-{"impl": "rs-nalgebra", "lang": "Rust", "algo": "lqr", "value": [-0.918, 2.856, 0.0627, -0.920]}
+{"impl": "rs-nalgebra", "lang": "Rust", "algo": "lqr", "value": [[-0.918, 2.856, 0.0627, -0.920], [-0.918, 2.856, 0.0627, -0.920]]}
 ```
+
+- `value`: the full output of every call, one list per call. The spec sets the number of calls.
 
 ## Site data
 

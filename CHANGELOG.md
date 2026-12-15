@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+- `check` now runs the same control update that `bench` times, for several calls, and compares its full output. Before, MPPI's check covered only a single noise-free rollout, so errors in the threading, weights or update went unnoticed.
+- MPPI clamps its stored input sequence to the input limit in every language; only JavaScript did before. MPPI timings from earlier result sets are not directly comparable.
+- Check records and `generated/reference.json` hold one list per call.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added

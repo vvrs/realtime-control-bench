@@ -16,8 +16,7 @@ Every language directory has the same three pieces:
 
 Add the code, then add a registry entry with:
 
-- `make`: returns a zero-argument callable that does one control update and stores its result in a sink;
-- `check`: returns the values listed in the algorithm's `check` field;
+- `make`: takes the noise source and returns a control update, which runs once per call and returns its full output. `bench` times it and `check` validates it, so there is no separate code to check. Only sampling algorithms such as MPPI use the noise source: random for `bench`, the fixed table for `check`;
 - `batch`: 1, unless one call takes under about a microsecond.
 
 Rules that keep the comparison fair:

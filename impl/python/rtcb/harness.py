@@ -1,6 +1,6 @@
 """Timing harness shared by all Python implementations.
 
-Every implementation is a zero-argument callable. We time:
+Every control update is a zero-argument callable that returns its full output. We time:
   * `cold`: the first calls one by one (includes JIT compilation, cache warm-up),
   * `ns`:   steady-state samples. Work under ~1 us is timed in batches of `batch` calls
             and each sample is the batch mean, so the clock's own overhead doesn't dominate.
@@ -52,3 +52,9 @@ def bench(out: TextIO, impl: str, lang: str, lib: str, algo: str, fn: Callable[[
     out.write(json.dumps(rec) + "\n"); out.flush()
     print(f"  {impl:15s} {algo:7s} n={n:5d}  p50={np.median(s) / 1e3:11.3f} us  p99={np.percentile(s, 99) / 1e3:11.3f} us  first={cold[0] / 1e3:10.1f} us", flush=True)
     return rec
+
+
+def check(out: TextIO, impl: str, lang: str, algo: str, fn: Callable[[], object], calls: int) -> None:
+    """Run the control update `bench` times, `calls` times in a row, and record the full output of every call."""
+    value = [[float(v) for v in np.ravel(fn())] for _ in range(calls)]
+    out.write(json.dumps(dict(impl=impl, lang=lang, algo=algo, value=value)) + "\n")

@@ -18,7 +18,11 @@ if (outp !== '-' && mode === 'check') fs.writeFileSync(outp, '');
 
 const now = () => Number(process.hrtime.bigint());
 const B = quick ? { seconds: 0.05, nmax: 50, nmin: 3, ncold: 3 } : { seconds: 2.5, nmax: 5000, nmin: 8, ncold: 200 };
-let sink = 0;
+
+// Runs the control update `bench` times, `calls` times in a row, and records the full output of every call.
+function check(impl, algo, fn, calls) {
+  write(JSON.stringify({ impl, lang: 'JavaScript', algo, value: Array.from({ length: calls }, () => Array.from(fn())) }) + '\n');
+}
 
 function bench(impl, lib, algo, fn, batch = 1, scale = 1, nmax = 0) {
   const secs = B.seconds * (quick ? 1 : scale);
@@ -39,26 +43,26 @@ const K12 = Float64Array.from(P.K12.flat()), x12 = Float64Array.from(P.x12), M =
 const x0 = Float64Array.from(P.x0);
 const mpcOf = (N) => { const m = P.mpc[N]; return { m, mpc: C.makeMPC(Float64Array.from(m.H.flat()), Float64Array.from(m.F.flat()), m.L, N, P.umax) }; };
 
+// The fixed noise in place of random draws, starting over at every update.
+const fixedNoise = () => { let i = 0; return { normal: () => { const v = P.mppi_noise[i % P.mppi_noise.length]; i = (i + 1) % (P.mppi.K * P.mppi.N); return v; } }; };
+
+// make(noise) returns a control update: a zero-argument function that returns its full output.
+// Every output is a typed array that outlives the call, so V8 cannot drop the work that fills it.
 const registry = [
   { impl: 'js-plain', lib: 'V8, typed arrays', algo: 'pid', batch: 1000,
-    make: () => { const pid = C.makePID(pp); let k = 0; return () => { k = (k + 1) & 1023; sink += pid.step(1, YM[k], pp.dt); }; },
-    check: () => { const pid = C.makePID(pp); let u = 0, s = 0; for (let k = 1; k <= 1000; k++) { u = pid.step(1, YM[k & 1023], pp.dt); s += u; } return [u, s]; } },
+    make: () => { const pid = C.makePID(pp), u = new Float64Array(1); let k = 0; return () => { k = (k + 1) & 1023; u[0] = pid.step(1, YM[k], pp.dt); return u; }; } },
   { impl: 'js-plain', lib: 'V8, typed arrays', algo: 'lqr', batch: 1000,
-    make: () => { const u = new Float64Array(M), x = Float64Array.from(x12); return () => { x[0] += 1e-300; sink += C.lqr(K12, x, u, M, N12)[0]; }; },
-    check: () => Array.from(C.lqr(K12, x12, new Float64Array(M), M, N12)) },
+    make: () => { const u = new Float64Array(M), x = Float64Array.from(x12); return () => { x[0] += 1e-300; return C.lqr(K12, x, u, M, N12); }; } },
   ...[10, 20, 40].map((N) => ({ impl: 'js-plain', lib: 'V8, typed arrays', algo: 'mpc' + N,
-    make: () => { const { m, mpc } = mpcOf(N); return () => { sink += mpc.solve(x0, m.iters, false).u0; }; },
-    check: () => { const { m, mpc } = mpcOf(N); mpc.solve(x0, m.iters, false); return Array.from(mpc.u); } })),
+    make: () => { const { m, mpc } = mpcOf(N); return () => { mpc.solve(x0, m.iters, false); return mpc.u; }; } })),
   { impl: 'js-plain', lib: 'V8, typed arrays', algo: 'mppi', scale: 1.2, nmax: 2000,
-    make: () => { const m = C.makeMPPI({ ...P.mppi, umax: P.umax, p: P.cartpole }); return () => { sink += m.solve(x0, false); }; },
-    check: () => { const m = C.makeMPPI({ ...P.mppi, K: 1, sigma: 0, umax: P.umax, p: P.cartpole }); m.solve(x0, false); return [m.S[0]]; } },
+    make: (noise) => { const m = C.makeMPPI({ ...P.mppi, umax: P.umax, p: P.cartpole, rng: noise === 'fixed' ? fixedNoise() : null }); return () => { m.solve(x0, false); return m.Un; }; } },
 ];
 
 if (!['bench', 'check', 'list'].includes(mode)) { console.error('usage: node bench.js {bench,check,list} [--quick] [--algos a,b] [--impls x,y] [--out FILE]'); process.exit(2); }
 for (const r of registry) {
   if ((algos && !algos.includes(r.algo)) || (impls && !impls.includes(r.impl))) continue;
   if (mode === 'list') console.log(`${r.impl.padEnd(14)} ${r.algo.padEnd(7)} ${r.lib}`);
-  else if (mode === 'check') write(JSON.stringify({ impl: r.impl, lang: 'JavaScript', algo: r.algo, value: r.check() }) + '\n');
-  else bench(r.impl, r.lib, r.algo, r.make(), r.batch || 1, r.scale || 1, r.nmax || 0);
+  else if (mode === 'check') check(r.impl, r.algo, r.make('fixed'), P.check_calls[r.algo]);
+  else bench(r.impl, r.lib, r.algo, r.make('random'), r.batch || 1, r.scale || 1, r.nmax || 0);
 }
-if (sink === 42.4242) console.log('');
