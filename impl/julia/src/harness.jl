@@ -13,9 +13,11 @@ const SINK = Ref(0.0)   # results go here so the compiler cannot drop the work
 
 fmt1(x) = @sprintf("%.1f", x)
 
-function bench(io::IO, impl, lib, algo, f::F, b::Budget; batch::Int=1, scale::Float64=1.0, nmax::Int=0) where {F}
+# `first_ns`: time of the very first call, measured by the caller through dynamic dispatch so that it includes
+# JIT compilation (inside this specialized function the closure would already be compiled before the clock starts).
+function bench(io::IO, impl, lib, algo, f::F, b::Budget; batch::Int=1, scale::Float64=1.0, nmax::Int=0, first_ns::Float64=NaN) where {F}
     secs = b.seconds * scale
-    cold = Float64[]; acc = 0.0
+    cold = isnan(first_ns) ? Float64[] : [first_ns]; acc = isnan(first_ns) ? 0.0 : first_ns
     for _ in 1:b.ncold                         # the first call includes JIT compilation
         t = time_ns(); f(); d = Float64(time_ns() - t)
         push!(cold, d); acc += d

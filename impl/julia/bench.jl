@@ -53,7 +53,9 @@ function main(args)
         elseif mode == "check"
             check(io, e.impl, e.algo, e.check())
         elseif mode == "bench"
-            bench(io, e.impl, e.lib, e.algo, e.make(), b; batch=e.batch, scale=quick ? 1.0 : e.scale, nmax=quick ? 0 : e.nmax)
+            f = e.make()
+            t = time_ns(); Base.invokelatest(f); first = Float64(time_ns() - t)   # includes compiling f
+            bench(io, e.impl, e.lib, e.algo, f, b; batch=e.batch, scale=quick ? 1.0 : e.scale, nmax=quick ? 0 : e.nmax, first_ns=first)
         else
             error("unknown mode $mode")
         end
