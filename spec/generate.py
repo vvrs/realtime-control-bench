@@ -15,8 +15,15 @@ import numpy as np
 import yaml
 from scipy.linalg import expm, solve_discrete_are
 
+import sys
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-OUT = ROOT / "generated"
+CHECK = "--check" in sys.argv  # regenerate into a temp dir and compare numerically with generated/
+if CHECK:
+    import tempfile
+    OUT = pathlib.Path(tempfile.mkdtemp())
+else:
+    OUT = ROOT / "generated"
 SPEC = yaml.safe_load((ROOT / "spec" / "algorithms.yaml").read_text())
 P = SPEC["problem"]
 
@@ -192,6 +199,26 @@ for N, v in mpc.items():
 
 # JavaScript (CommonJS, also loadable in the browser)
 (OUT / "params.js").write_text(f"// {hdr}\nmodule.exports = {json.dumps(data)};\n")
+
+def _close(a, b, path=""):
+    """Numerical comparison: BLAS/LAPACK builds differ in the last bits across CPUs."""
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(_close(a[k], b[k], f"{path}/{k}") for k in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(_close(x, y, path) for x, y in zip(a, b))
+    if isinstance(a, float) or isinstance(b, float):
+        ok = abs(a - b) <= 1e-9 + 1e-9 * abs(b)
+        if not ok:
+            print(f"differs at {path}: {a!r} vs {b!r}")
+        return ok
+    return a == b
+
+
+if CHECK:
+    stale = [f for f in ("params.json", "reference.json")
+             if not _close(json.loads((OUT / f).read_text()), json.loads((ROOT / "generated" / f).read_text()), f)]
+    print("generated/ is up to date" if not stale else f"generated/ is stale: {stale}; run python spec/generate.py")
+    sys.exit(1 if stale else 0)
 
 if __name__ == "__main__":
     for N, v in mpc.items():

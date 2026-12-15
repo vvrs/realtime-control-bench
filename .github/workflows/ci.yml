@@ -41,9 +41,7 @@ jobs:
         run: make setup
 
       - name: Generated files are up to date
-        run: |
-          python spec/generate.py
-          git diff --exit-code -- generated/ || (echo "::error::run 'python spec/generate.py' and commit generated/"; exit 1)
+        run: python spec/generate.py --check
 
       - name: Validate every implementation against the reference
         run: |

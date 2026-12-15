@@ -31,7 +31,8 @@ class Budget:
 
 
 def bench(out: TextIO, impl: str, lang: str, lib: str, algo: str, fn: Callable[[], object],
-          budget: Budget, batch: int = 1, scale: float = 1.0, ncold: int | None = None, nmax: int | None = None) -> dict:
+          budget: Budget, batch: int = 1, scale: float = 1.0, ncold: int | None = None, nmax: int | None = None,
+          nmin: int | None = None) -> dict:
     """Time fn and write one record. `scale` stretches the time budget for slow implementations."""
     secs = budget.seconds * scale
     cold = []
@@ -40,7 +41,7 @@ def bench(out: TextIO, impl: str, lang: str, lib: str, algo: str, fn: Callable[[
         if sum(cold) > secs * 0.4e9:
             break
     est = max(1.0, float(np.median(cold[-10:])))
-    n = int(min(nmax or budget.nmax, max(budget.nmin, secs * 1e9 / (est * batch))))
+    n = int(min(nmax or budget.nmax, max(nmin or budget.nmin, secs * 1e9 / (est * batch))))
     s = []
     for _ in range(n):
         t = pc()
