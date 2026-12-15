@@ -1,0 +1,12 @@
+{
+  "name": "rtcb-js",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JavaScript (V8) implementations for realtime-control-bench; times site/ctl.js, the same file the web page runs",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "bench": "node bench.js bench",
+    "check": "node bench.js check"
+  }
+}

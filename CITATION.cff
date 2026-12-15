@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this benchmark or its data, please cite it as below."
+title: "realtime-control-bench: timing control algorithms across languages, and what timing does to the robot"
+type: software
+authors:
+  - given-names: Vishnu
+    alias: vvrs
+repository-code: "https://github.com/vvrs/realtime-control-bench"
+url: "https://vvrs.github.io/realtime-control-bench/"
+license: MIT
+version: 0.1.0
+date-released: "2026-12-14"
+keywords:
+  - real-time control
+  - model predictive control
+  - MPPI
+  - benchmark
+  - robotics

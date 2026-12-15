@@ -1,0 +1,14 @@
+name: Share a result set
+description: Results from your hardware (or a request for a platform)
+labels: [results]
+body:
+  - type: input
+    id: machine
+    attributes: {label: Machine, placeholder: "Jetson Orin Nano 8GB, JetPack 6.1, MAXN"}
+    validations: {required: true}
+  - type: textarea
+    id: setup
+    attributes: {label: Setup, description: "Kernel (PREEMPT_RT?), governor, isolated cores, container, background load."}
+  - type: textarea
+    id: notes
+    attributes: {label: Anything surprising?}

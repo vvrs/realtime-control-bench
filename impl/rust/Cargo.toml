@@ -1,0 +1,17 @@
+[package]
+name = "rtcb"
+version = "0.1.0"
+edition = "2021"
+description = "Rust implementations for realtime-control-bench (PID, LQR, MPC, MPPI timing benchmarks)"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "rtcb_rs"
+path = "src/main.rs"
+
+[dependencies]
+nalgebra = "0.35.0"
+rand = { version = "0.8", features = ["small_rng"] }
+rand_distr = "0.4"
+rayon = "1.10"

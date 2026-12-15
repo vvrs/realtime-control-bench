@@ -1,0 +1,3 @@
+# Compile for the host CPU, like the C++ build (-march=native). Remove for portable binaries.
+[build]
+rustflags = ["-C", "target-cpu=native"]

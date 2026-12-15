@@ -1,0 +1,22 @@
+name: Propose an algorithm
+description: Suggest a control, estimation or planning algorithm to benchmark
+labels: [algorithm]
+body:
+  - type: input
+    id: name
+    attributes: {label: Algorithm, placeholder: "iLQR on the cart-pole, N = 50"}
+    validations: {required: true}
+  - type: textarea
+    id: why
+    attributes: {label: Why it belongs here, description: "Where is it used on robots, and what does its timing teach?"}
+    validations: {required: true}
+  - type: textarea
+    id: spec
+    attributes: {label: Proposed problem and settings, description: "Model, sizes, fixed iteration counts, what the check should compare."}
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I can write the NumPy reference
+        - label: I can implement it in at least one language

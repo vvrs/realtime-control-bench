@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The clock in the loop</title>
+<meta name="claude:search" content="An interactive explainer on real-time robot control: how control rate, compute latency and jitter decide whether a robot moves well. Live cart-pole and warehouse-robot simulations, a stability map, Nyquist and phasor views of delay, and measured timings of PID, LQR, MPC and MPPI in Python, NumPy, Numba, C++, Eigen, Rust and JavaScript. Light, textbook-style page with animated figures and sliders.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root,:root[data-theme=dark],:root[data-theme=light]{color-scheme:light;--bg:#ffffff;--ink:#2b3636;--mut:#5d6c69;--line:#dde7e1;--soft:#f3f7f0;--blue:#0a8f86;--red:#c42b3c;--amber:#e5785a;--teal:#5e9a4b;--rust:#b4552d;--mustard:#b8901a;--plum:#7b5ea7;--card:#ffffff;--sage:#93b881;--deep:#0d4a45;--sky:#bfe3ee;--mint:#cfeeb4}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Roboto,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Newsreader,Georgia,serif;font-weight:400;line-height:1.08;margin:0 0 .4em;letter-spacing:-.015em;color:var(--deep)}
+h2{font-size:clamp(28px,3.6vw,42px)}h3{font-size:22px;font-weight:500}
+p{margin:0 0 1em;max-width:68ch}a{color:var(--blue)}
+.band{padding-block:clamp(36px,5vw,72px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{font-size:19px;color:var(--mut)}
+.mut{color:var(--mut)}.sm{font-size:14px}
+canvas,svg{display:block;width:100%}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font:14px ui-monospace,SFMono-Regular,Menlo,monospace}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--mut);margin-top:8px;max-width:80ch}
+button,select,input{font:inherit;color:inherit}
+button,select{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:0 14px;cursor:pointer}
+select{font-size:16px}
+button:hover{border-color:var(--blue)}
+button:focus-visible,select:focus-visible,input:focus-visible,label.chip:focus-within{outline:3px solid color-mix(in srgb,var(--blue) 45%,transparent);outline-offset:2px}
+button.pri{background:var(--deep);border-color:var(--deep);color:#fff;font-weight:500}
+input[type=range]{width:100%;height:44px;accent-color:var(--blue);margin:0;font-size:16px}
+.ctl{display:grid;gap:2px}.ctl label{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:500}.ctl output{font-variant-numeric:tabular-nums;color:var(--blue);font-weight:600}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+label.chip{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:999px;font-size:14px;cursor:pointer;background:var(--card)}
+label.chip input{position:absolute;opacity:0;pointer-events:none}
+label.chip:has(input:checked){background:var(--deep);color:#fff;border-color:var(--deep)}
+.stat{display:grid;gap:0}.stat b{font:500 27px/1.1 Newsreader,Georgia,serif;color:var(--deep);font-variant-numeric:tabular-nums}.stat span{font-size:13px;color:var(--mut)}
+.k{font-variant-numeric:tabular-nums}
+.tex{font-size:1.05em}
+.callout{border-left:3px solid var(--sage);padding:4px 0 4px 16px;margin:18px 0;max-width:68ch}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.alt{background:var(--soft)}.alt .stage{background:var(--card);box-shadow:0 1px 0 var(--line)}
+.stage{border:1px solid color-mix(in srgb,var(--sage) 30%,transparent)}
+.hero{background:linear-gradient(180deg,#ffffff 0%,#ffffff 55%,var(--soft) 100%)}
+.hero h1{color:var(--deep);font-weight:400}
+.hero .lead{color:var(--ink)}
+.hero h1::after{content:'';display:block;width:72px;height:4px;border-radius:2px;margin-top:14px;background:linear-gradient(90deg,#7ec8e3,var(--blue),var(--sage))}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:8px;z-index:20;opacity:0;transition:opacity .1s;max-width:260px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{padding-top:clamp(24px,3vw,44px);padding-bottom:28px}
+.hero h1{font-size:clamp(36px,5.4vw,56px);margin-bottom:.25em}
+.hero .lead{max-width:62ch}
+.hgrid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:clamp(16px,2.5vw,32px);margin-top:18px;align-items:start}
+@media(max-width:900px){.hgrid{grid-template-columns:minmax(0,1fr)}}
+.stage{background:var(--soft);border-radius:18px;padding:10px 12px 8px;position:relative}
+#heroCv{aspect-ratio:16/7.4}
+#heroTape{aspect-ratio:16/4.4;margin-top:2px}
+.hpanel{display:grid;gap:12px}
+.hpanel .row{display:flex;gap:8px;flex-wrap:wrap}
+.hstats{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.status{position:absolute;left:24px;top:18px;font:500 15px Roboto,sans-serif;padding:4px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line)}
+.status.bad{color:var(--red);border-color:var(--red)}
+.legend-in{position:absolute;right:22px;top:16px;font-size:13px;color:var(--mut);text-align:right;line-height:1.35}
+nav.toc{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.toc .scroll{display:flex;gap:4px;max-width:1240px;margin:0 auto;padding:6px max(5vw,16px);scrollbar-width:none}
+nav.toc a{flex:none;text-decoration:none;color:var(--mut);font-size:14px;font-weight:500;padding:8px 12px;border-radius:8px}
+nav.toc a:hover{color:var(--ink);background:var(--soft)}
+@media(max-width:900px){nav.toc{position:static}}
+@media(max-width:600px){#heroCv,#loopCv{aspect-ratio:16/11}#heroTape,#loopTape,#mapTape{aspect-ratio:16/8}.legend-in{position:static;text-align:left;margin:4px 6px 0}.status{left:16px;top:12px;font-size:13px}}
+</style>
+<header class="band hero">
+ <div class="wrap">
+  <h1>The clock in the loop</h1>
+  <p class="lead">A robot's controller never sees the world continuously. It takes a snapshot, thinks, then pushes, and holds that push until the next snapshot. Every millisecond spent between seeing and acting is a millisecond the robot moves on old information. Slow the clock down below and watch the same controller that balanced the pole drop it.</p>
+  <div class="hgrid">
+   <figure class="stage">
+    <div class="status" id="hStatus">Balancing</div>
+    <div class="legend-in">solid pole: the real one<br>dashed: what the controller last saw</div>
+    <canvas id="heroCv" aria-label="Cart-pole simulation"></canvas>
+    <canvas id="heroTape" aria-label="Timeline of samples, compute and force"></canvas>
+   </figure>
+   <div class="hpanel">
+    <div class="ctl"><label for="hRate">Control rate <output id="hRateO"></output></label><input type="range" id="hRate" min="0" max="1000" value="680"></div>
+    <div class="ctl"><label for="hLat">Compute time per tick <output id="hLatO"></output></label><input type="range" id="hLat" min="0" max="1000" value="160"></div>
+    <div class="ctl"><label for="hJit">Random jitter (up to) <output id="hJitO"></output></label><input type="range" id="hJit" min="0" max="1000" value="0"></div>
+    <div class="ctl"><label>Controller gains</label>
+     <div class="seg" id="hGain"><label class="chip"><input type="radio" name="hGain" value="gentle">Gentle</label><label class="chip"><input type="radio" name="hGain" value="medium" checked>Medium</label><label class="chip"><input type="radio" name="hGain" value="aggressive">Aggressive</label></div></div>
+    <div class="row"><button class="pri" id="hNudge">Nudge the pole</button><button id="hPause">Pause</button><button id="hReset">Reset</button></div>
+    <div class="hstats">
+     <div class="stat"><b id="hTau">–</b><span>effective delay T/2 + c</span></div>
+     <div class="stat"><b id="hDm">–</b><span>delay this controller can absorb</span></div>
+     <div class="stat"><b id="hRms">–</b><span>pole wobble, last 2 s (RMS)</span></div>
+     <div class="stat"><b id="hMiss">–</b><span>ticks over their deadline</span></div>
+    </div>
+    <p class="sm mut" style="margin:0">Physics runs at 2 kHz. The controller is an LQR state feedback <span class="tex" data-tex="u=-Kx"></span> designed for continuous time, then run at whatever rate you choose, with its output arriving <i>c</i> seconds after each snapshot.</p>
+   </div>
+  </div>
+ </div>
+</header>
+
+<nav class="toc" aria-label="Sections"><div class="scroll">
+ <a href="#tick">Anatomy of a tick</a><a href="#phase">Delay is phase</a><a href="#map">Where it breaks</a><a href="#cost">Cost of thinking</a><a href="#tails">Tails</a><a href="#loop">In the loop</a><a href="#stack">The whole stack</a><a href="#rules">Rules of thumb</a><a href="#method">Method</a>
+</div></nav>
+
+<style>
+#tickCv{aspect-ratio:16/7.5}
+.tctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 24px;margin:16px 0 8px;align-items:end}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;cursor:pointer}
+.check input{width:20px;height:20px;accent-color:var(--amber)}
+.eq{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px 32px;margin-top:20px}
+.eq > div{padding-top:10px;border-top:1px solid var(--line)}
+</style>
+<section class="band" id="tick">
+ <div class="wrap">
+  <h2>A control loop is a sequence of stale snapshots</h2>
+  <p>Zoom in on a few ticks and slow time down. At each sample instant (teal dots) the controller reads the state, spends <i>c</i> seconds computing (coral), then sets a force that a zero-order hold keeps constant until the next update. The grey dashed line is the command an infinitely fast controller would apply at every instant. The solid teal staircase is what the motor actually gets.</p>
+  <figure class="stage">
+   <canvas id="tickCv" aria-label="Sampled-data timeline"></canvas>
+  </figure>
+  <div class="tctl">
+   <div class="ctl"><label for="tRate">Control rate <output id="tRateO"></output></label><input type="range" id="tRate" min="0" max="1000" value="420"></div>
+   <div class="ctl"><label for="tLat">Compute time <output id="tLatO"></output></label><input type="range" id="tLat" min="0" max="1000" value="380"></div>
+   <label class="check"><input type="checkbox" id="tShift" checked> Shift the ideal command right by T/2 + c</label>
+   <div class="seg"><button id="tSlow">Slow motion</button><button id="tPause">Pause</button></div>
+  </div>
+  <div class="eq">
+   <div><p><b>Two delays stack up.</b> The hold keeps each command for one period <i>T</i>, so on average it is <i>T</i>/2 old. Add the compute time <i>c</i> and the controller is acting on information about</p><p class="tex" data-tex="\tau_\text{eff}\;\approx\;\frac{T}{2}+c" data-display="1"></p><p class="mut sm">Tick the shift box. The coral dashed curve is the ideal command delayed by τ<sub>eff</sub>, and it threads straight through the middle of each step.</p></div>
+   <div><p><b>Right now</b> τ<sub>eff</sub> is <b class="k" id="tTau">–</b>. This loop crosses over at about <b class="k" id="tWc">–</b>, so the delay costs</p><p class="tex" data-tex="\varphi=\omega_c\,\tau_\text{eff}" data-display="1"></p><p>≈ <b class="k" id="tPhi">–</b> of the <b class="k" id="tPm">–</b> phase margin the design started with.</p></div>
+  </div>
+ </div>
+</section>
+
+<style>
+#phCv{aspect-ratio:16/10}#nyCv{aspect-ratio:1/0.82}
+.meter{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:6px 0 4px}
+.meter i{display:block;height:100%;background:var(--blue);border-radius:6px;transition:width .15s}
+</style>
+<section class="band alt" id="phase">
+ <div class="wrap">
+  <h2>A delay is a rotation, and the margin is how far you can rotate</h2>
+  <p>A sinusoid delayed by τ is the same sinusoid with its phasor turned backwards by ωτ. A pure delay doesn't shrink the signal, it only turns it, and it turns fast signals more than slow ones. The right panel shows the whole feedback loop the same way. The Nyquist curve of <span class="tex" data-tex="L(j\omega)=K(j\omega I-A)^{-1}B"></span> for the balancing controller, with every point rotated clockwise by ωτ. The loop goes unstable when the point where <span class="tex" data-tex="|L|=1"></span> gets rotated onto −1.</p>
+  <div class="two" style="margin-top:22px">
+   <figure><div class="stage"><canvas id="phCv" aria-label="Rotating phasor and delayed sinusoid"></canvas></div><figcaption>The teal phasor turns at the loop's crossover frequency ω<sub>c</sub>; the coral one is the same signal τ seconds late. Unrolled to the right, the two sine waves are the same shape, shifted.</figcaption></figure>
+   <figure><div class="stage"><canvas id="nyCv" aria-label="Nyquist plot with delay"></canvas></div><figcaption>Unit circle dashed. The coral arc is the phase margin left, <span class="tex" data-tex="\text{PM}-\omega_c\tau"></span>. The cart-pole is open-loop unstable, so the curve must circle −1 once counter-clockwise; rotate it past −1 and that encirclement is lost.</figcaption></figure>
+  </div>
+  <div class="tctl">
+   <div class="ctl"><label for="pTau">Delay τ <output id="pTauO"></output></label><input type="range" id="pTau" min="0" max="1000" value="250"></div>
+   <div class="ctl"><label>Gains</label><div class="seg" id="pGain"><label class="chip"><input type="radio" name="pGain" value="gentle">Gentle</label><label class="chip"><input type="radio" name="pGain" value="medium" checked>Medium</label><label class="chip"><input type="radio" name="pGain" value="aggressive">Aggressive</label></div></div>
+   <div><div class="sm" style="display:flex;justify-content:space-between"><span>phase margin left</span><b class="k" id="pLeft">–</b></div><div class="meter"><i id="pMeter"></i></div><div class="sm mut" id="pNote">–</div></div>
+  </div>
+  <p class="callout">Faster controllers have less room. The aggressive gains push crossover up to 36 rad/s, so every millisecond of delay eats 2.1° of margin; the gentle gains cross at 8.9 rad/s and lose only 0.5° per millisecond. <b>A more aggressive controller needs a faster, more punctual computer.</b></p>
+ </div>
+</section>
+
+<style>
+.mapgrid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(16px,2.5vw,32px);margin-top:18px;align-items:start}
+@media(max-width:900px){.mapgrid{grid-template-columns:minmax(0,1fr)}}
+#mapCv{aspect-ratio:4/3;cursor:crosshair;touch-action:none}
+#mapSim{aspect-ratio:16/8}#mapTape{aspect-ratio:16/5}
+.prog{font-size:13px;color:var(--mut);height:18px}
+</style>
+<section class="band" id="map">
+ <div class="wrap">
+  <h2>Where it breaks: 1,400 simulated robots</h2>
+  <p>Each cell below is a separate 6.5-second simulation. The pole starts tilted 7°, gets kicked at t = 2 s, and runs at one control rate (horizontal) and one latency (vertical): the time from taking a snapshot to the force arriving at the cart. Blue-green cells settled, and the deeper the colour the tighter the balance. <b style="color:var(--amber)">Coral</b> cells never settled: the force limit holds the pole in a permanent wobble. <b style="color:var(--red)">Pale red</b> cells dropped it. The dashed curve is the linear prediction <span class="tex" data-tex="T/2+c=\tau_{dm}"></span>. The thin lines mark 10× and 30× the loop's crossover frequency, the usual rule of thumb for a sample rate.</p>
+  <div class="mapgrid">
+   <figure>
+    <div class="stage"><canvas id="mapCv" aria-label="Stability map: control rate vs latency"></canvas></div>
+    <div class="prog" id="mapProg"></div>
+    <div class="seg" id="mGain" style="margin-top:4px"><label class="chip"><input type="radio" name="mGain" value="gentle">Gentle</label><label class="chip"><input type="radio" name="mGain" value="medium" checked>Medium</label><label class="chip"><input type="radio" name="mGain" value="aggressive">Aggressive</label></div>
+   </figure>
+   <div>
+    <div class="stage"><canvas id="mapSim" aria-label="Replay of the selected cell"></canvas><canvas id="mapTape" aria-label="Timeline for the selected cell"></canvas></div>
+    <p class="sm" style="margin-top:10px" id="mPick">Click or tap any cell to replay that robot.</p>
+    <p class="sm mut">The dashed curve, worked out on paper from the loop transfer function, lands almost exactly on the edge where the simulated pole stops settling. With the aggressive gains, the simulation settles up to 35 ms of latency at 1 kHz against a predicted 36.5 ms. Past the edge the loop is linearly unstable, but the 30 N force limit keeps the swing bounded for a while: that's the coral band. <b>The margin is a cliff edge, not a comfortable distance.</b> Latency here is modelled as a pipeline, so a new snapshot can be taken while the previous one is still in flight.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<style>
+#cost .algos{margin:14px 0 6px}
+.mtx{border-collapse:separate;border-spacing:3px;width:100%;min-width:620px}
+.mtx th{font-size:13px;font-weight:500;color:var(--mut);text-align:left;padding:4px 6px;white-space:nowrap}
+.mtx th.c{text-align:center}
+.mtx td{text-align:center;font-size:13.5px;font-variant-numeric:tabular-nums;padding:9px 4px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.mtx td.lab{text-align:left;cursor:default;padding-left:6px;font-weight:500;white-space:nowrap}
+.mtx td.lab i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:0}
+.mtx td.sel{outline:2.5px solid var(--ink);outline-offset:-1px}
+.mtx td.na{color:var(--mut);cursor:default}
+.mtx tr.grp td{padding-top:12px;font-size:12.5px;color:var(--mut);cursor:default;text-align:left;font-weight:600}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px 28px;margin:26px 0 10px}
+.facts .stat b{font-size:38px;color:var(--blue)}
+.facts p{font-size:14.5px;margin:6px 0 0}
+#costChart{min-height:200px}
+.dsbox{display:grid;gap:4px;margin:18px 0 0;max-width:760px}.dsbox label{font-size:14px;font-weight:500}.dsbox select{width:100%}
+.detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:22px}
+@media(max-width:860px){.detail{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band alt" id="cost">
+ <div class="wrap">
+  <h2>The cost of thinking, measured</h2>
+  <p>Four controllers, implemented the same way in every language, timed on one machine. <b>PID</b> is a handful of multiplies. <b>LQR</b> state feedback for a quadrotor-sized system (12 states, 4 inputs) is a 4×12 matrix-vector product. <b>Linear MPC</b> on the cart-pole is a condensed QP over N steps, solved by accelerated projected gradient run to 10⁻³ of the optimum. <b>MPPI</b> rolls out 1,024 noisy control sequences 30 steps through the nonlinear model and averages them, weighted by cost. The MPC rows also include three real solver libraries (OSQP, Clarabel, cvxpy) on the sparse version of the same problem.</p>
+  <div class="dsbox" id="dsBox"><label for="dsSel">Results from</label><select id="dsSel"></select><span class="sm mut" id="dsNote"></span></div>
+  <div class="facts" id="facts"></div>
+  <h3 style="margin-top:26px">Median time per call. Tap a cell for its distribution.</h3>
+  <div class="scroll"><table class="mtx" id="mtx"></table></div>
+  <p class="sm mut" style="margin-top:8px">Each cell is the median of hundreds to thousands of timed calls after warm-up (sub-microsecond work is timed in batches of 50–1,000 calls). Pick another result set above to compare machines; the reference set has no Julia because its download server was blocked on that machine.</p>
+  <h3 style="margin-top:30px" id="chartTitle">Every implementation against the clock</h3>
+  <div class="seg algos" id="algoSeg"></div>
+  <svg id="costChart" aria-label="Timing ranges per implementation"></svg>
+  <p class="sm mut">Dot: median. Bar: 1st to 99th percentile. Tick: slowest call observed. Vertical lines are the whole time budget of a loop running at that rate.</p>
+  <div class="detail">
+   <figure><h3 id="histTitle">Distribution</h3><svg id="costHist" aria-label="Histogram of call times"></svg><figcaption id="histCap"></figcaption></figure>
+   <figure><h3>The first calls</h3><svg id="costWarm" aria-label="Warm-up trace"></svg><figcaption>Time of each of the first calls, in order, on a log scale. JIT compilers (Numba, V8) pay up front: Numba's first call includes compiling the function.</figcaption></figure>
+  </div>
+  <h3 style="margin-top:36px">Overhead vs. work: one matrix-vector product, every size</h3>
+  <p>Why is NumPy slower than plain Python for PID, yet 10× faster for MPPI? Every call has a fixed overhead, and the work then grows with the problem. Here is a single <span class="tex" data-tex="y=Ax"></span> from 2×2 to 512×512.</p>
+  <svg id="sweepSvg" aria-label="Matrix-vector time vs size"></svg>
+  <p class="callout" id="sweepNote"></p>
+ </div>
+</section>
+
+<style>
+#loopSvg{min-height:300px}
+#itSvg{min-height:220px}
+</style>
+<section class="band" id="tails">
+ <div class="wrap">
+  <h2>Plan for the slowest tick, not the average one</h2>
+  <p>A controller with a 20 µs median that once in a thousand ticks takes 4 ms is a controller with a 4 ms latency, because that is the tick in which the robot falls. Two sources of tail latency are measured here. The first is the operating system: a 1 kHz loop that sleeps until an absolute deadline, timed on how late it wakes. Each row ran 10,000 ticks on this 2-core cloud VM (a stock Linux kernel, not a real-time one), idle and then with two CPU-hogging processes competing.</p>
+  <svg id="loopSvg" aria-label="Wake-up lateness distributions"></svg>
+  <p class="sm mut">Curves: share of ticks at each lateness (log scale). Markers: median, 99th percentile, worst. <span id="loopNote"></span></p>
+  <svg id="traceSvg" aria-label="Lateness over time"></svg>
+  <p class="sm mut">The first three seconds of the selected run, one dot per tick. Tap a row above to switch.</p>
+  <h3 style="margin-top:34px">The algorithm itself has a tail</h3>
+  <p>The second source is the algorithm. A warm-started MPC reuses last tick's solution, so on a quiet tick the solver barely needs to move. The live simulation below runs the cart-pole under MPC (N = 40 at 50 Hz) and kicks it every 2.5 s, recording how many solver iterations each tick needed. <b>The expensive ticks are exactly the moments something happened</b>, which is also when you can least afford to be late.</p>
+  <svg id="itSvg" aria-label="MPC iterations per tick"></svg>
+  <p class="sm mut" id="itNote"></p>
+ </div>
+</section>
+
+<style>
+.lgrid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:clamp(16px,2.5vw,32px);margin-top:20px;align-items:start}
+@media(max-width:900px){.lgrid{grid-template-columns:minmax(0,1fr)}}
+#loopCv{aspect-ratio:16/7.2}#loopTape{aspect-ratio:16/5.2}#fanCv{aspect-ratio:16/6}
+.lctl{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.lctl .ctl select{width:100%}
+.lctl .wide{grid-column:1/-1}
+</style>
+<section class="band alt" id="loop">
+ <div class="wrap">
+  <h2>Put a real solver in the loop</h2>
+  <p>Now the controller is the real code from the benchmark: LQR, a warm-started MPC re-discretized for your chosen rate, or MPPI with a 0.6-second look-ahead. Each tick is timed as it runs in your browser, and that time becomes the latency the simulated robot sees. You can scale it to mimic a slower processor, or replace it with timings measured for another language, and add operating-system jitter recorded on the test machine.</p>
+  <div class="lgrid">
+   <figure class="stage" style="padding-bottom:10px">
+    <div class="status" id="lStatus">Balancing</div>
+    <canvas id="loopCv" aria-label="Cart-pole under the selected controller"></canvas>
+    <canvas id="fanCv" aria-label="MPPI sampled rollouts"></canvas>
+    <canvas id="loopTape" aria-label="Compute time of each tick against its deadline"></canvas>
+   </figure>
+   <div>
+    <div class="lctl">
+     <div class="ctl"><label for="lCtl">Controller</label><select id="lCtl"><option value="lqr">LQR</option><option value="mpc" selected>Linear MPC</option><option value="mppi">MPPI</option></select></div>
+     <div class="ctl"><label for="lRate">Control rate</label><select id="lRate"><option>25</option><option selected>50</option><option>100</option><option>200</option></select></div>
+     <div class="ctl" id="lNbox"><label for="lN">MPC horizon N</label><select id="lN"><option>10</option><option selected>20</option><option>40</option></select></div>
+     <div class="ctl" id="lKbox"><label for="lK">MPPI samples K</label><select id="lK"><option>64</option><option>256</option><option selected>1024</option><option>4096</option></select></div>
+     <div class="ctl wide"><label for="lSrc">Compute time comes from</label><select id="lSrc"></select></div>
+     <div class="ctl wide"><label for="lOs">Operating-system jitter</label><select id="lOs"><option value="">None</option><option value="cpp_idle">Measured: stock Linux, idle</option><option value="cpp_load">Measured: stock Linux, CPU under load</option><option value="cpp_fifo_load">Measured: SCHED_FIFO, CPU under load</option></select></div>
+    </div>
+    <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0"><button class="pri" id="lNudge">Nudge</button><button id="lPause">Pause</button><button id="lReset">Reset</button></div>
+    <div class="hstats">
+     <div class="stat"><b id="lMed">–</b><span>median compute, last 100 ticks</span></div>
+     <div class="stat"><b id="lMax">–</b><span>slowest of last 100</span></div>
+     <div class="stat"><b id="lMiss">–</b><span>deadline misses</span></div>
+     <div class="stat"><b id="lUtil">–</b><span>of each period spent computing</span></div>
+    </div>
+    <p class="sm mut" id="lNote" style="margin-top:12px"></p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<style>
+#ladderSvg{min-height:360px}
+.ngrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(16px,2.5vw,32px);margin-top:20px;align-items:start}
+@media(max-width:960px){.ngrid{grid-template-columns:minmax(0,1fr)}}
+#navCv{aspect-ratio:22/12.6}#navTape{aspect-ratio:16/4.6}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
+.presets button{font-size:14px;min-height:40px}
+.presets button.on{background:var(--deep);color:#fff;border-color:var(--deep)}
+</style>
+<section class="band" id="stack">
+ <div class="wrap">
+  <h2>The whole stack: many clocks, nested</h2>
+  <p>A navigating robot doesn't run one control loop but a stack of them, each roughly ten times slower than the one beneath it. Each layer treats the faster layers below as if they were instant, which only holds if they really are much faster. The ladder shows typical periods for each layer, with the medians measured above placed on the same axis.</p>
+  <svg id="ladderSvg" aria-label="Timescale ladder of a robot navigation stack"></svg>
+  <p class="sm mut">Typical ranges, about. Real systems vary with the platform: a quadrotor's attitude loop is far faster than a warehouse robot's, and its planner far slower than its estimator.</p>
+
+  <h3 style="margin-top:34px">Run the stack</h3>
+  <p>A warehouse robot shuttles between A and B. Three layers run on their own clocks: an A* <b style="color:var(--blue)">global planner</b> over the static map, a sampling <b style="color:var(--amber)">local planner</b> that scores 120 candidate arcs against the path and a person crossing the aisle, and two <b style="color:var(--teal)">wheel-speed PI loops</b> driving the motors. Planner compute times are measured live in your browser. The person is not on the map; only the local planner sees them, and only when it ticks.</p>
+  <div class="ngrid">
+   <figure>
+    <div class="stage"><canvas id="navCv" aria-label="Warehouse navigation simulation"></canvas><canvas id="navTape" aria-label="Rhythm of each layer's ticks"></canvas></div>
+   </figure>
+   <div>
+    <div class="presets" id="nPresets"></div>
+    <div class="ctl"><label for="nG">Global planner <output id="nGO"></output></label><input type="range" id="nG" min="0" max="1000"></div>
+    <div class="ctl"><label for="nL">Local planner <output id="nLO"></output></label><input type="range" id="nL" min="0" max="1000"></div>
+    <div class="ctl"><label for="nW">Wheel-speed loop <output id="nWO"></output></label><input type="range" id="nW" min="0" max="1000"></div>
+    <div class="ctl"><label for="nP">Global planner cost (map size) <output id="nPO"></output></label><input type="range" id="nP" min="0" max="1000"></div>
+    <label class="check"><input type="checkbox" id="nBlock"> Run the global planner on the control thread</label>
+    <div class="hstats" style="margin-top:8px">
+     <div class="stat"><b id="nBumps">0</b><span>bumps</span></div>
+     <div class="stat"><b id="nGoals">0</b><span>trips completed</span></div>
+     <div class="stat"><b id="nStall">0</b><span>local-planner ticks that waited</span></div>
+     <div class="stat"><b id="nWob">–</b><span>wheel tracking error (rad/s)</span></div>
+    </div>
+    <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button id="nPause">Pause</button><button id="nSpeed">Speed 2×</button><button id="nReset">Reset</button></div>
+    <p class="sm mut" id="nNote" style="margin-top:12px"></p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<style>
+#rules ol{list-style:none;padding:0;margin:20px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:22px 36px}
+#rules li{border-top:2px solid var(--sage);padding-top:12px}
+#rules li b{display:block;font:500 21px/1.2 Newsreader,Georgia,serif;color:var(--deep);margin-bottom:6px}
+#rules li p{font-size:15px;margin:0}
+</style>
+<section class="band alt" id="rules">
+ <div class="wrap">
+  <h2>Rules of thumb that fall out of all this</h2>
+  <ol>
+   <li><b>Sample 10–30× faster than your loop's crossover.</b><p>At about 3× the hold delay <i>T</i>/2 alone uses up the phase margin. On the map, the 10× and 30× lines sit safely inside the settled region, with room left for compute latency.</p></li>
+   <li><b>Count latency twice: T/2 + c.</b><p>Compute time and the hold add up. A 100 Hz loop that computes for 5 ms already carries 10 ms of effective delay.</p></li>
+   <li><b>Budget for the 99.9th percentile.</b><p>The OS adds millisecond spikes on a stock kernel, and a warm-started solver can need hundreds of times more iterations on exactly the ticks where something happened.</p></li>
+   <li><b>Small problems are all overhead.</b><p>For a PID or a 4×12 gain, an interpreter or a NumPy call costs 50–500× the arithmetic. Move small, fast loops into compiled code; keep NumPy for big batched work.</p></li>
+   <li><b>Formulation beats language.</b><p>At N = 40 the sparse QP solved by OSQP, called from Python, beats a hand-written dense solver in C++ by 5×. Pick the right algorithm before reaching for a faster language.</p></li>
+   <li><b>Never block a fast loop on a slow one.</b><p>Run planners on their own threads and hand results down. A replan on the control thread freezes the robot for as long as it runs.</p></li>
+   <li><b>Pay JIT and allocation costs before you move.</b><p>Numba's first call took up to 0.75 s on the reference machine. Warm up compiled paths at start-up, preallocate, and keep the hot loop free of allocation.</p></li>
+   <li><b>Sampling methods buy time with cores.</b><p>MPPI's rollouts are independent: two threads cut its time by 38–44% in C++ and Rust on the reference machine, and GPUs run tens of thousands of samples per tick. Its cost scales with samples × horizon, so the rate you pick sets the budget.</p></li>
+  </ol>
+ </div>
+</section>
+
+<style>
+#method dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;font-size:14.5px;margin:14px 0}
+#method dt{color:var(--mut)}#method dd{margin:0}
+@media(max-width:600px){#method dl{grid-template-columns:minmax(0,1fr)}#method dd{margin-bottom:8px}}
+</style>
+<section class="band" id="method">
+ <div class="wrap">
+  <h2>Method</h2>
+  <p>Every timing on this page was measured, and every figure is drawn from a simulation running in your browser. The benchmark code implements each algorithm the same way in each language, checks that every version returns the same control (u₀ = 10 N for all MPC variants, where the input limit is active), and records every call, not just an average.</p>
+  <dl id="metaDl"></dl>
+  <p class="sm mut">Simulations: cart-pole with cart 1 kg, pole 0.1 kg and half-length 0.5 m, semi-implicit Euler at 0.5 ms (1 ms in the stability map). LQR gains come from the continuous Riccati equation; delay margins and crossover frequencies are computed analytically from the loop transfer function. MPC in the loop is re-discretized and re-condensed in the browser for the chosen rate, warm-started and stopped at a 10⁻³ step. Browser timers are coarsened for privacy, too coarse to time one solve, so the live loop calibrates each solver in your browser when you pick it (one MPC iteration, one MPPI solve, one LQR call, each timed over many repetitions) and charges every tick for the work it actually did. Ranges on the timescale ladder are typical values, not measurements.</p>
+  <p class="sm mut">The reference result set was measured on a machine that could not reach julialang.org, so it has no Julia rows; the GitHub Actions result set measures all five languages on one runner. Everything here is reproducible from the open-source repository: <a href="https://github.com/vvrs/realtime-control-bench">github.com/vvrs/realtime-control-bench</a>.</p>
+ </div>
+</section>
+
+<div class="tip" id="tip"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="ctl.js"></script>
+<script src="sim.js"></script>
+<script src="nav.js"></script>
+<script src="ui.js"></script>
+<script src="sims.js"></script>
+<script src="bench.js"></script>
+<script src="stack.js"></script>
+</body>
+</html>

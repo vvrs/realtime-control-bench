@@ -1,0 +1,8 @@
+name: Report a problem
+description: A failing check, a build problem, a wrong number or a wrong claim
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: {label: What's wrong, description: "Include the command, its output, and your OS and toolchain versions."}
+    validations: {required: true}

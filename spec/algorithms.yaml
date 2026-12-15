@@ -1,0 +1,48 @@
+# Single source of truth for the benchmark: the problem data and the registry of algorithms.
+# Every implementation (impl/<language>) reads the files that spec/generate.py writes from this one,
+# and is checked against generated/reference.json by tools/validate.py.
+
+problem:
+  cartpole: {mc: 1.0, mp: 0.1, l: 0.5, g: 9.81}       # cart mass, pole mass, pole half-length (gym convention)
+  pid: {kp: 2.0, ki: 0.5, kd: 0.1, dt: 0.001, alpha: 0.9, imax: 5.0, umax: 10.0}
+  lqr: {n: 12, m: 4, seed: 7}                           # quadrotor-sized state feedback u = -K x
+  mpc:
+    dt: 0.02
+    Q: [10.0, 1.0, 50.0, 1.0]
+    R: 0.1
+    umax: 10.0
+    x0: [0.4, 0.0, 0.18, 0.0]                           # large enough that the input limit is active
+    iters: {10: 60, 20: 400, 40: 4800}                  # FISTA iterations to reach 1e-3 of the optimum (checked offline)
+  mppi: {K: 1024, N: 30, dt: 0.02, sigma: 4.0, lam: 1.0, w: [10.0, 0.5, 50.0, 0.5], r: 0.01}
+
+# Implementations that call a QP library converge to the true optimum rather than the fixed-iteration FISTA answer;
+# tools/validate.py compares them with generated/reference.json["mpcN_opt"] within `solver_atol`.
+solver_impls: [py-osqp, py-cvxpy, py-clarabel]
+solver_atol: 5.0e-3
+
+# Algorithm registry. `check` says how tools/validate.py compares an implementation's output with the reference.
+algorithms:
+  - id: pid
+    name: PID
+    summary: One update of a PID with clamped integrator and filtered derivative.
+    check: {what: "[last u, sum of u] over 1000 updates", rtol: 1.0e-9}
+  - id: lqr
+    name: LQR 12x4
+    summary: State feedback u = -K x for a 12-state, 4-input system (one 4x12 matrix-vector product).
+    check: {what: "u (4 values)", rtol: 1.0e-9}
+  - id: mpc10
+    name: MPC N=10
+    summary: Linear MPC on the cart-pole, condensed QP with box limits, accelerated projected gradient (FISTA), fixed iterations.
+    check: {what: "U (10 values) from a cold start", atol: 1.0e-6}
+  - id: mpc20
+    name: MPC N=20
+    summary: As mpc10 with a 20-step horizon.
+    check: {what: "U (20 values) from a cold start", atol: 1.0e-6}
+  - id: mpc40
+    name: MPC N=40
+    summary: As mpc10 with a 40-step horizon; ill-conditioned, so it needs 4800 iterations.
+    check: {what: "U (40 values) from a cold start", atol: 1.0e-5}
+  - id: mppi
+    name: MPPI 1024x30
+    summary: Model predictive path integral control on the nonlinear cart-pole, 1024 rollouts x 30 steps.
+    check: {what: "cost of the zero-input rollout (deterministic part of the code)", rtol: 1.0e-9}

@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Build, validate and smoke-test all languages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: impl/rust
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1.11"
+      - uses: julia-actions/cache@v2
+
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libeigen3-dev cmake
+
+      - name: Install language dependencies
+        run: make setup
+
+      - name: Generated files are up to date
+        run: |
+          python spec/generate.py
+          git diff --exit-code -- generated/ || (echo "::error::run 'python spec/generate.py' and commit generated/"; exit 1)
+
+      - name: Validate every implementation against the reference
+        run: make check
+
+      - name: Quick timing run (smoke test, not a measurement)
+        run: make bench QUICK=--quick RUN=ci-smoke LABEL="CI smoke test"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ci-checks-and-smoke
+          path: |
+            build/checks/
+            results/ci-smoke/

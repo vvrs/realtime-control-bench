@@ -1,0 +1,53 @@
+name: Benchmark
+
+# Full measurement on a GitHub-hosted runner, all five languages. Run it from the Actions tab.
+# Shared cloud runners are noisy: treat their numbers as a reproducible baseline, not as your robot's timing.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Commit the results to main (and redeploy the site)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1.11"
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libeigen3-dev cmake
+      - name: Install language dependencies
+        run: make setup
+      - name: Validate
+        run: make check
+      - name: Run the benchmark
+        run: |
+          RUN="gha-ubuntu-24.04-$(date +%F)"
+          echo "RUN=$RUN" >> "$GITHUB_ENV"
+          make bench RUN="$RUN" LABEL="GitHub Actions ubuntu-24.04 runner, $(nproc) vCPUs (all five languages)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ env.RUN }}
+          path: results/${{ env.RUN }}/
+      - name: Commit results
+        if: inputs.publish
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "results/$RUN" site/data
+          git commit -m "results: add $RUN" && git push

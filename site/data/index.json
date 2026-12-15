@@ -1,0 +1,14 @@
+[
+ {
+  "id": "xeon-2vcpu-2026-12-14",
+  "label": "Reference: Intel Xeon 2.3 GHz cloud VM, 2 vCPUs (no Julia)",
+  "date": "2026-12-14",
+  "languages": [
+   "C++",
+   "JavaScript",
+   "Python",
+   "Rust"
+  ],
+  "default": true
+ }
+]

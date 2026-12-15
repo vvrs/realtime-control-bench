@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rtcb"
+version = "0.1.0"
+description = "Python implementations for realtime-control-bench (PID, LQR, MPC, MPPI timing benchmarks)"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = [
+  "numpy>=2.0",
+  "scipy>=1.13",
+  "numba>=0.60",
+  "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+solvers = ["osqp>=1.0", "clarabel>=0.9", "cvxpy>=1.5"]
+
+[tool.setuptools]
+packages = ["rtcb"]
