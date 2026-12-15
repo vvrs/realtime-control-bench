@@ -1,11 +1,6 @@
-name = "RTCBench"
-uuid = "5d1f3c2e-8a7b-4c39-9e61-2f0b6a4d8c17"
-version = "0.1.0"
-
+# Julia environment for the benchmark scripts. Standard libraries (LinearAlgebra, Random, Printf)
+# load without being listed here.
 [deps]
-LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
-Printf = "de0858da-6303-5e67-8744-51eddd5f6c96"
-Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 
 [compat]
