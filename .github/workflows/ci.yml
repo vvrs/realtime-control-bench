@@ -60,3 +60,17 @@ jobs:
             build-check.log
             build/checks/
             results/ci-smoke/
+
+  oldest-cpp-compiler:
+    name: Build and validate C++ with GCC 12
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-12 libeigen3-dev cmake python3-numpy python3-yaml
+      - name: Build and validate
+        run: |
+          make build-cpp CXX=g++-12
+          build/cpp/rtcb_cpp check --out cpp.jsonl
+          /usr/bin/python3 tools/validate.py cpp.jsonl

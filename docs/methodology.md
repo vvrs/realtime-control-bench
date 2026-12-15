@@ -36,7 +36,7 @@ Differences that remain come from floating-point summation order: SIMD in Eigen,
 3. **Batching.** Work that takes under about a microsecond (PID, LQR) is timed in batches of 50–1,000 calls, and each sample is the batch mean. This keeps the clock's own cost (20–60 ns) out of the result, but it also smooths the tail for those two algorithms.
 4. **Clocks.** `perf_counter_ns` (Python), `std::chrono::steady_clock` (C++), `std::time::Instant` (Rust), `time_ns` (Julia), `process.hrtime.bigint` (Node).
 5. **Keeping the optimizer honest.** Inputs pass through an optimization barrier (`asm volatile` in C++, `std::hint::black_box` in Rust, a `Ref` in Julia), and the full output of every call counts as used, so no part of it can be optimized away.
-6. **Build flags.** C++: `-O3 -march=native` (CMake Release) and OpenMP. Rust: `--release` with `target-cpu=native`. Julia: default `-O2`, `-t auto`. Parallel variants use every logical CPU.
+6. **Build flags.** C++: C++23, `-O3 -march=native` (CMake Release) and OpenMP. Rust: `--release` with `target-cpu=native`. Julia: default `-O2`, `-t auto`. Parallel variants use every logical CPU.
 
 Everything is stored, not summarized. The page shows medians, 1st–99th percentile ranges, the worst call, full log-binned histograms and the warm-up trace.
 

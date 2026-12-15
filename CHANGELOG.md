@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - Check records and `generated/reference.json` hold one list per call.
 - `spec/generate.py --check` covers every file in `generated/`. Before, a stale or hand-edited `.h`, `.rs`, `.jl` or `.js` file passed.
 - The Python QP-library implementations read the terminal cost from `generated/params.json` instead of recomputing it.
+- C++ is now C++23, supported on GCC 12 or newer (it was C++17). CI also builds and validates it with GCC 12.
+- The C++ MPC implementations are registered for every horizon in `spec/algorithms.yaml`.
 
 ## [0.1.0] - 2026-12-14
 

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(rtcb_cpp LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 23)  # oldest supported compiler: GCC 12, which CI builds with
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)

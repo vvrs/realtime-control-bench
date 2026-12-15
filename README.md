@@ -66,7 +66,7 @@ make bench      # full run into results/<date>-<host>/ and rebuild the site data
 make serve      # preview the page at http://localhost:8000
 ```
 
-Requirements: Python ≥ 3.10, a C++17 compiler, CMake ≥ 3.20 and Eigen 3.4 (fetched automatically if not installed). Rust, Node ≥ 20 and Julia ≥ 1.10 are optional: missing toolchains are skipped. For a quick smoke test use `make bench QUICK=--quick RUN=smoke`. A single Docker image with every toolchain is in [`docker/`](docker/Dockerfile):
+Requirements: Python ≥ 3.10, a C++23 compiler (GCC 12 or newer), CMake ≥ 3.20 and Eigen 3.4 (fetched automatically if not installed). Rust, Node ≥ 20 and Julia ≥ 1.10 are optional: missing toolchains are skipped. For a quick smoke test use `make bench QUICK=--quick RUN=smoke`. A single Docker image with every toolchain is in [`docker/`](docker/Dockerfile):
 
 ```bash
 docker build -t rtcb -f docker/Dockerfile .

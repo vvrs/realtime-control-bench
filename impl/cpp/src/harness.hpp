@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdio>
 #include <functional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -12,9 +13,9 @@ namespace rtcb {
 
 template <class T> inline void escape(T* p) { asm volatile("" : : "g"(p) : "memory"); }  // keep the optimizer honest
 
-struct Output { const double* data; std::size_t size; };  // the full output of one control update
-using ControlUpdate = std::function<Output()>;            // what `bench` times and `check` validates
-enum class Noise { random, fixed };                       // MPPI's noise source: random for `bench`, fixed for `check`
+using Output = std::span<const double>;         // the full output of one control update
+using ControlUpdate = std::function<Output()>;  // what `bench` times and `check` validates
+enum class Noise { random, fixed };             // MPPI's noise source: random for `bench`, fixed for `check`
 
 struct Budget {
   double seconds = 2.5; int nmax = 5000, nmin = 8, ncold = 40;
@@ -26,7 +27,7 @@ using clk = std::chrono::steady_clock;
 inline void bench(FILE* out, const std::string& impl, const std::string& lib, const std::string& algo,
                   const ControlUpdate& update, const Budget& b, int batch = 1, double scale = 1.0, int nmax = 0) {
   const double secs = b.seconds * scale;
-  const auto fn = [&update] { escape(update().data); };  // the whole output counts as used
+  const auto fn = [&update] { escape(update().data()); };  // the whole output counts as used
   std::vector<double> cold, s; double acc = 0;
   for (int i = 0; i < b.ncold; i++) {
     auto t = clk::now(); fn(); double d = std::chrono::duration<double, std::nano>(clk::now() - t).count();
@@ -60,7 +61,7 @@ inline void check(FILE* out, const std::string& impl, const std::string& algo, c
   for (int c = 0; c < calls; c++) {
     const Output o = update();
     std::fprintf(out, c ? ",[" : "[");
-    for (std::size_t i = 0; i < o.size; i++) std::fprintf(out, i ? ",%.17g" : "%.17g", o.data[i]);
+    for (std::size_t i = 0; i < o.size(); i++) std::fprintf(out, i ? ",%.17g" : "%.17g", o[i]);
     std::fprintf(out, "]");
   }
   std::fprintf(out, "]}\n");

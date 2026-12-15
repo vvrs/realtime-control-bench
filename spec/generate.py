@@ -166,12 +166,17 @@ def constants(d: dict) -> dict:
 
 
 def cpp(d: dict) -> str:
-    out = ["#pragma once", f"// {HEADER}", "namespace params {"]
+    out = ["#pragma once", f"// {HEADER}", "#include <utility>", "namespace params {"]
     for name, v in constants(d).items():
         if isinstance(v, list):
             out.append(f"constexpr double {name}[{len(v)}] = {{{', '.join(map(repr, v))}}};")
         else:
             out.append(f"constexpr {'int' if isinstance(v, int) else 'double'} {name} = {v!r};")
+    out.append("template <int N> struct Mpc;  // the condensed QP for horizon N")
+    for N, v in d["mpc"].items():
+        out.append(f"template <> struct Mpc<{N}> {{ static constexpr const double (&H)[{len(v['H']) ** 2}] = H{N}, (&F)[{4 * len(v['F'])}] = F{N}; "
+                   f"static constexpr double L = L{N}; static constexpr int iters = IT{N}; }};")
+    out.append(f"using MpcHorizons = std::integer_sequence<int, {', '.join(d['mpc'])}>;")
     calls = ", ".join(f'{{"{a}", {n}}}' for a, n in d["check_calls"].items())
     out += ["struct CheckCalls { const char* algo; int calls; };",
             f"constexpr CheckCalls CHECK_CALLS[{len(d['check_calls'])}] = {{{calls}}};", "}  // namespace params"]

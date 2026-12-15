@@ -5,7 +5,7 @@ set -euo pipefail
 OUT=${1:?output directory}; N=${2:-10000}
 HERE=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$OUT" "$HERE/build"
-g++ -O2 -o "$HERE/build/loop_cpp" "$HERE/loop.cpp"
+g++ -std=gnu++23 -O2 -o "$HERE/build/loop_cpp" "$HERE/loop.cpp"
 LOOP="$HERE/build/loop_cpp"
 withload() {  # one CPU hog per core
   local pids=(); for _ in $(seq "$(nproc)"); do yes > /dev/null & pids+=($!); done

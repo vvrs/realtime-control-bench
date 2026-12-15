@@ -73,7 +73,7 @@ jitter:
 sweep:
 	@mkdir -p $(OUT) build/sweep
 	$(PY) experiments/sweep/sweep.py $(OUT)/sweep-python.json
-	g++ -O3 -march=native $$(pkg-config --cflags eigen3 2>/dev/null || echo -I/usr/include/eigen3) experiments/sweep/sweep.cpp -o build/sweep/sweep_cpp && build/sweep/sweep_cpp > $(OUT)/sweep-cpp.json
+	g++ -std=gnu++23 -O3 -march=native $$(pkg-config --cflags eigen3 2>/dev/null || echo -I/usr/include/eigen3) experiments/sweep/sweep.cpp -o build/sweep/sweep_cpp && build/sweep/sweep_cpp > $(OUT)/sweep-cpp.json
 	@if $(call have,node); then node experiments/sweep/sweep.js > $(OUT)/sweep-js.json; fi
 	@if $(call have,$(JULIA)); then $(JULIA) --project=impl/julia experiments/sweep/sweep.jl > $(OUT)/sweep-julia.json; fi
 machine:

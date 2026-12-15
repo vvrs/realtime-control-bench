@@ -43,7 +43,7 @@ def main():
             numpy=pyver("numpy"), scipy=pyver("scipy"), numba=pyver("numba"), osqp=pyver("osqp"),
             clarabel=pyver("clarabel"), cvxpy=pyver("cvxpy"),
         ),
-        flags=dict(cpp="-O3 -march=native (CMake Release), OpenMP", rust="--release, target-cpu=native", julia="-O2 default, -t auto"),
+        flags=dict(cpp="C++23, -O3 -march=native (CMake Release), OpenMP", rust="--release, target-cpu=native", julia="-O2 default, -t auto"),
     )
     p = pathlib.Path(a.out); p.mkdir(parents=True, exist_ok=True)
     (p / "machine.json").write_text(json.dumps(info, indent=1))

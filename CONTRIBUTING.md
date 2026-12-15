@@ -32,6 +32,6 @@ make bench QUICK=--quick RUN=dev    # fast smoke run (discard results/dev afterw
 make site && make serve             # rebuild and preview the page
 ```
 
-Style: follow the surrounding code. Python is formatted like [ruff](https://docs.astral.sh/ruff/) defaults with 120-character lines, C++ is C++17, and Rust passes `cargo clippy`. If you change `spec/`, rerun `python spec/generate.py` and commit `generated/`.
+Style: follow the surrounding code. Python is formatted like [ruff](https://docs.astral.sh/ruff/) defaults with 120-character lines, C++ is C++23 and must build with GCC 12, and Rust passes `cargo clippy`. If you change `spec/`, rerun `python spec/generate.py` and commit `generated/`.
 
 By contributing you agree that your contribution is licensed under the MIT License.
