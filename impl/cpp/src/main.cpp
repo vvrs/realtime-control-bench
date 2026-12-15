@@ -1,11 +1,11 @@
 // rtcb_cpp {bench,check,list} [--quick] [--algos a,b] [--impls x,y] [--out FILE]
 #include <cstdlib>
-#include <memory>
 #include <set>
 #include <sstream>
 #include <string>
 #include "algorithms.hpp"
 #include "harness.hpp"
+#include "matvec.hpp"
 
 using namespace rtcb;
 
@@ -14,11 +14,6 @@ struct Entry {
   std::function<ControlUpdate(Noise)> make;
   int batch = 1; double scale = 1.0; int nmax = 0;
 };
-
-// A control update that owns an S built from `args`.
-template <class S, class... Args> static ControlUpdate update_of(Args... args) {
-  return [s = std::make_shared<S>(args...)] { return s->update(); };
-}
 
 static int check_calls(const std::string& algo) {
   for (const auto& c : CHECK_CALLS) if (algo == c.algo) return c.calls;
@@ -50,6 +45,11 @@ static std::vector<Entry> registry() {
 #ifdef _OPENMP
   R.push_back({"cpp-omp", "OpenMP, all threads", "mppi", [](Noise n) { return update_of<Mppi>(n, true); }, 1, 1.2, 2000});
 #endif
+  for (const auto [n, batch] : MV) {
+    const std::string algo = "mv" + std::to_string(n);
+    R.push_back({"cpp-plain", "plain", algo, [n](Noise) { return mv_plain(n); }, batch, 0.2});
+    R.push_back({"cpp-eigen-dyn", "Eigen, dynamic size", algo, [n](Noise) { return mv_eigen_dyn(n); }, batch, 0.2});
+  }
   return R;
 }
 

@@ -164,7 +164,7 @@ struct RandomNoise : NoiseSource {  // one generator per thread
 
 struct FixedNoise : NoiseSource {
   void fill(int, int rollout, double* e, int stride) override {
-    for (int t = 0; t < MPPI_N; t++) e[t * stride] = MPPI_SIGMA * MPPI_NOISE[(rollout * MPPI_N + t) % std::size(MPPI_NOISE)];
+    for (int t = 0; t < MPPI_N; t++) e[t * stride] = MPPI_SIGMA * NORMALS[(rollout * MPPI_N + t) % std::size(NORMALS)];
   }
 };
 

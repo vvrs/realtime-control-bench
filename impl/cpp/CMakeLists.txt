@@ -20,7 +20,7 @@ if(NOT TARGET Eigen3::Eigen)
   FetchContent_MakeAvailable(eigen)
 endif()
 
-add_executable(rtcb_cpp src/main.cpp)
+add_executable(rtcb_cpp src/main.cpp src/matvec.cpp)
 target_include_directories(rtcb_cpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../generated src)
 target_link_libraries(rtcb_cpp PRIVATE Eigen3::Eigen)
 target_compile_options(rtcb_cpp PRIVATE -O3 -Wall)

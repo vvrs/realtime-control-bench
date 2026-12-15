@@ -18,7 +18,7 @@ JLRUN  := $(JULIA) --project=impl/julia -t auto impl/julia/bench.jl
 have    = command -v $(1) >/dev/null 2>&1
 
 .PHONY: all setup setup-python setup-julia params build build-cpp build-rust check bench \
-        bench-python bench-cpp bench-rust bench-js bench-julia jitter sweep machine site serve clean
+        bench-python bench-cpp bench-rust bench-js bench-julia jitter machine site serve clean
 
 all: check
 
@@ -49,7 +49,7 @@ check: build
 	$(PY) tools/validate.py build/checks/*.jsonl
 
 # ---------------------------------------------------------------- timing
-bench: build bench-python bench-cpp bench-rust bench-js bench-julia jitter sweep machine site
+bench: build bench-python bench-cpp bench-rust bench-js bench-julia jitter machine site
 	@echo "results in $(OUT); site data rebuilt"
 
 bench-python:
@@ -70,12 +70,6 @@ bench-julia:
 
 jitter:
 	experiments/jitter/run.sh $(OUT) $(if $(QUICK),500,10000)
-sweep:
-	@mkdir -p $(OUT) build/sweep
-	$(PY) experiments/sweep/sweep.py $(OUT)/sweep-python.json
-	g++ -std=gnu++23 -O3 -march=native $$(pkg-config --cflags eigen3 2>/dev/null || echo -I/usr/include/eigen3) experiments/sweep/sweep.cpp -o build/sweep/sweep_cpp && build/sweep/sweep_cpp > $(OUT)/sweep-cpp.json
-	@if $(call have,node); then node experiments/sweep/sweep.js > $(OUT)/sweep-js.json; fi
-	@if $(call have,$(JULIA)); then $(JULIA) --project=impl/julia experiments/sweep/sweep.jl > $(OUT)/sweep-julia.json; fi
 machine:
 	$(PY) tools/machine_info.py $(OUT) $(if $(LABEL),--label "$(LABEL)",)
 

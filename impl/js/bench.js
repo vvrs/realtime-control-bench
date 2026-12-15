@@ -1,5 +1,5 @@
 // node bench.js {bench,check,list} [--quick] [--algos a,b] [--impls x,y] [--out FILE]
-// Times site/ctl.js: the exact code the web page runs in the browser.
+// Times site/ctl.js: the exact code the web page runs in the browser, plus a matrix-vector product.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -44,7 +44,13 @@ const x0 = Float64Array.from(P.x0);
 const mpcOf = (N) => { const m = P.mpc[N]; return { m, mpc: C.makeMPC(Float64Array.from(m.H.flat()), Float64Array.from(m.F.flat()), m.L, N, P.umax) }; };
 
 // The fixed noise in place of random draws, starting over at every update.
-const fixedNoise = () => { let i = 0; return { normal: () => { const v = P.mppi_noise[i % P.mppi_noise.length]; i = (i + 1) % (P.mppi.K * P.mppi.N); return v; } }; };
+const fixedNoise = () => { let i = 0; return { normal: () => { const v = P.normals[i % P.normals.length]; i = (i + 1) % (P.mppi.K * P.mppi.N); return v; } }; };
+
+// Matrix-vector product y = A x, A row-major. The page has no such loop, so it lives here.
+function matvec(n) {
+  const A = Float64Array.from({ length: n * n }, (_, i) => P.normals[i % P.normals.length]), x = Float64Array.from(P.normals.slice(0, n)), y = new Float64Array(n);
+  return () => { for (let i = 0; i < n; i++) { let a = 0; const o = i * n; for (let j = 0; j < n; j++) a += A[o + j] * x[j]; y[i] = a; } return y; };
+}
 
 // make(noise) returns a control update: a zero-argument function that returns its full output.
 // Every output is a typed array that outlives the call, so V8 cannot drop the work that fills it.
@@ -57,6 +63,7 @@ const registry = [
     make: () => { const { m, mpc } = mpcOf(N); return () => { mpc.solve(x0, m.iters, false); return mpc.u; }; } })),
   { impl: 'js-plain', lib: 'V8, typed arrays', algo: 'mppi', scale: 1.2, nmax: 2000,
     make: (noise) => { const m = C.makeMPPI({ ...P.mppi, umax: P.umax, p: P.cartpole, rng: noise === 'fixed' ? fixedNoise() : null }); return () => { m.solve(x0, false); return m.Un; }; } },
+  ...Object.entries(P.mv).map(([n, batch]) => ({ impl: 'js-plain', lib: 'V8, typed arrays', algo: 'mv' + n, batch, scale: 0.2, make: () => matvec(+n) })),
 ];
 
 if (!['bench', 'check', 'list'].includes(mode)) { console.error('usage: node bench.js {bench,check,list} [--quick] [--algos a,b] [--impls x,y] [--out FILE]'); process.exit(2); }

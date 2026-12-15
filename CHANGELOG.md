@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - The Python QP-library implementations read the terminal cost from `generated/params.json` instead of recomputing it.
 - C++ is now C++23, supported on GCC 12 or newer (it was C++17). CI also builds and validates it with GCC 12.
 - The C++ MPC implementations are registered for every horizon in `spec/algorithms.yaml`.
+- The matrix-vector size sweep is now nine ordinary algorithms, `mv2` to `mv512`: same timing protocol and correctness check as the rest, with Rust added. `make sweep` and the `sweep-*.json` files are gone; older result sets still display.
+- Julia's plain matrix-vector loop reads the matrix in memory order, like the other languages. Before, it walked across columns and was several times slower at large n.
 
 ## [0.1.0] - 2026-12-14
 

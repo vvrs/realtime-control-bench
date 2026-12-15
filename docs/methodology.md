@@ -24,16 +24,17 @@ Fixed iteration counts and identical data make the comparison about *the cost of
 | MPC (fixed-iteration FISTA) | 2 | all N inputs | 1e-6 absolute (1e-5 for N = 40) |
 | MPC (QP libraries) | 2 | all N inputs vs. the true optimum | 5e-3 absolute |
 | MPPI | 3 | all 30 values of the input sequence | 1e-9 absolute + 1e-9 relative |
+| matrix-vector product | 2 | all n outputs | 1e-9 absolute + 1e-9 relative |
 
-MPPI draws random noise when it is timed, so no two languages would agree. For `check`, its noise source is swapped for a fixed table (`mppi_check_noise` in the spec); everything after the draw, including the threaded rollouts, is the timed code. Three calls are needed because the input limit first acts on the stored sequence in the third. The random draws themselves are the one part that is not checked.
+MPPI draws random noise when it is timed, so no two languages would agree. For `check`, its noise source is swapped for a fixed table (`normals` in the spec); everything after the draw, including the threaded rollouts, is the timed code. Three calls are needed because the input limit first acts on the stored sequence in the third. The random draws themselves are the one part that is not checked.
 
 Differences that remain come from floating-point summation order: SIMD in Eigen, nalgebra and BLAS, and FMA contraction.
 
 ## Timing protocol (identical in every language)
 
 1. **Cold calls.** Up to 40 calls are timed one by one (200 in JavaScript, where tiered JIT takes longer). They are stored as `cold`, so the first call shows JIT compilation (Numba, Julia, V8) and cache warm-up. Julia's first call is timed through dynamic dispatch (`invokelatest`) before the specialized harness runs; otherwise compilation would happen before the clock starts.
-2. **Sample count.** It is chosen so measuring takes ≈ 2.5 s, with a floor of 8 samples and a cap of 5,000. Very slow variants such as pure-Python MPC get a longer budget.
-3. **Batching.** Work that takes under about a microsecond (PID, LQR) is timed in batches of 50–1,000 calls, and each sample is the batch mean. This keeps the clock's own cost (20–60 ns) out of the result, but it also smooths the tail for those two algorithms.
+2. **Sample count.** It is chosen so measuring takes ≈ 2.5 s, with a floor of 8 samples and a cap of 5,000. Very slow variants such as pure-Python MPC get a longer budget, and each size of the matrix-vector product gets 0.5 s.
+3. **Batching.** Work that takes under about a microsecond (PID, LQR, small matrix-vector products) is timed in batches of 4–1,000 calls, and each sample is the batch mean. This keeps the clock's own cost (20–60 ns) out of the result, but it also smooths the tail for those algorithms. For the matrix-vector product the batch depends only on n and is the same in every language (`mv` in the spec).
 4. **Clocks.** `perf_counter_ns` (Python), `std::chrono::steady_clock` (C++), `std::time::Instant` (Rust), `time_ns` (Julia), `process.hrtime.bigint` (Node).
 5. **Keeping the optimizer honest.** Inputs pass through an optimization barrier (`asm volatile` in C++, `std::hint::black_box` in Rust, a `Ref` in Julia), and the full output of every call counts as used, so no part of it can be optimized away.
 6. **Build flags.** C++: C++23, `-O3 -march=native` (CMake Release) and OpenMP. Rust: `--release` with `target-cpu=native`. Julia: default `-O2`, `-t auto`. Parallel variants use every logical CPU.

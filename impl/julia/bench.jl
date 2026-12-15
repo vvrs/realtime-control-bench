@@ -23,6 +23,10 @@ function registry()
     end
     push!(R, Entry("jl-plain", "plain loops", "mppi", noise -> (m = Mppi(noise, false); () -> solve!(m)); scale=1.2, nmax=2000))
     push!(R, Entry("jl-threads", "Threads, all threads", "mppi", noise -> (m = Mppi(noise, true); () -> solve!(m)); scale=1.2, nmax=2000))
+    for (n, batch) in MV
+        push!(R, Entry("jl-plain", "plain loops", "mv$n", _ -> (w = MvPlain(n); () -> solve!(w)); batch=batch, scale=0.2))
+        push!(R, Entry("jl-blas", "LinearAlgebra (BLAS)", "mv$n", _ -> (w = MvBlas(n); () -> solve!(w)); batch=batch, scale=0.2))
+    end
     return R
 end
 

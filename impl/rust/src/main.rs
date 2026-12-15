@@ -10,10 +10,12 @@ use params::*;
 use std::collections::HashSet;
 use std::io::Write;
 
-type Make = fn(NoiseKind) -> Box<dyn ControlUpdate>;
-struct Entry { imp: &'static str, lib: &'static str, algo: &'static str, make: Make, batch: usize, scale: f64, nmax: usize }
+type Make = Box<dyn Fn(NoiseKind) -> Box<dyn ControlUpdate>>;
+struct Entry { imp: &'static str, lib: &'static str, algo: String, make: Make, batch: usize, scale: f64, nmax: usize }
 
-fn entry(imp: &'static str, lib: &'static str, algo: &'static str, make: Make) -> Entry { Entry { imp, lib, algo, make, batch: 1, scale: 1.0, nmax: 0 } }
+fn entry(imp: &'static str, lib: &'static str, algo: &str, make: impl Fn(NoiseKind) -> Box<dyn ControlUpdate> + 'static) -> Entry {
+    Entry { imp, lib, algo: algo.into(), make: Box::new(make), batch: 1, scale: 1.0, nmax: 0 }
+}
 
 fn registry() -> Vec<Entry> {
     let mut r = vec![
@@ -32,6 +34,11 @@ fn registry() -> Vec<Entry> {
     mpc!(40, H40, F40, L40, IT40, "mpc40");
     r.push(Entry { scale: 1.2, nmax: 2000, ..entry("rs-plain", "plain", "mppi", |noise| Box::new(Mppi::new(noise, false))) });
     r.push(Entry { scale: 1.2, nmax: 2000, ..entry("rs-rayon", "rayon, all threads", "mppi", |noise| Box::new(Mppi::new(noise, true))) });
+    for (n, batch) in MV {
+        let algo = format!("mv{n}");
+        r.push(Entry { batch, scale: 0.2, ..entry("rs-plain", "plain", &algo, move |_| Box::new(MvPlain::new(n))) });
+        r.push(Entry { batch, scale: 0.2, ..entry("rs-nalgebra-dyn", "nalgebra, dynamic size", &algo, move |_| Box::new(MvNaDyn::new(n))) });
+    }
     r
 }
 
@@ -61,11 +68,11 @@ fn main() {
     };
     let b = if quick { Budget::quick() } else { Budget::full() };
     for e in registry() {
-        if (!algos.is_empty() && !algos.contains(e.algo)) || (!impls.is_empty() && !impls.contains(e.imp)) { continue; }
+        if (!algos.is_empty() && !algos.contains(&e.algo)) || (!impls.is_empty() && !impls.contains(e.imp)) { continue; }
         match mode {
             "list" => println!("{:14} {:7} {}", e.imp, e.algo, e.lib),
-            "check" => check(&mut *out, e.imp, e.algo, &mut *(e.make)(NoiseKind::Fixed), check_calls(e.algo)),
-            "bench" => { let mut c = (e.make)(NoiseKind::Random); bench(&mut *out, e.imp, e.lib, e.algo, &mut *c, b, e.batch, if quick { 1.0 } else { e.scale }, if quick { 0 } else { e.nmax }); }
+            "check" => check(&mut *out, e.imp, &e.algo, &mut *(e.make)(NoiseKind::Fixed), check_calls(&e.algo)),
+            "bench" => { let mut c = (e.make)(NoiseKind::Random); bench(&mut *out, e.imp, e.lib, &e.algo, &mut *c, b, e.batch, if quick { 1.0 } else { e.scale }, if quick { 0 } else { e.nmax }); }
             _ => { eprintln!("unknown mode {}", mode); std::process::exit(2); }
         }
     }

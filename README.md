@@ -20,8 +20,9 @@ This repository times the same control algorithms, implemented the same way, in 
 | **LQR 12×4** | `u = -K x` for a quadrotor-sized system | one small matrix-vector product |
 | **MPC N = 10, 20, 40** | condensed QP with input limits on the linearized cart-pole, accelerated projected gradient (FISTA) for a fixed number of iterations; plus OSQP, Clarabel and cvxpy on the sparse formulation | the classic optimization-based controller; horizon length changes both size and conditioning |
 | **MPPI 1024×30** | 1,024 noisy rollouts of the nonlinear cart-pole over 30 steps, cost-weighted average | sampling-based control; embarrassingly parallel |
+| **Matrix-vector product, n = 2 … 512** | `y = A x` with an n × n matrix | not a controller: the sizes together separate call overhead from arithmetic |
 
-Plus two experiments: **loop wake-up jitter** of a 1 kHz loop (idle, CPU-loaded, `SCHED_FIFO`), and a **matrix-vector size sweep** (n = 2 … 512) that separates call overhead from arithmetic.
+Plus one experiment: **loop wake-up jitter** of a 1 kHz loop (idle, CPU-loaded, `SCHED_FIFO`).
 
 ## Headline results
 
@@ -85,9 +86,9 @@ impl/cpp/        CMake project: plain loops, Eigen (fixed and dynamic), OpenMP
 impl/rust/       Cargo project: plain arrays, nalgebra, rayon
 impl/julia/      Julia project: plain loops, LinearAlgebra (BLAS), StaticArrays, threads
 impl/js/         Node runner for site/ctl.js, the same file the web page runs
-experiments/     loop wake-up jitter (C++/Python) and the matrix-vector size sweep
+experiments/     loop wake-up jitter (C++/Python)
 tools/           validate.py, aggregate.py, machine_info.py
-results/<run>/   raw timing samples (JSON lines), jitter traces, sweeps and machine.json for each run
+results/<run>/   raw timing samples (JSON lines), jitter traces and machine.json for each run
 site/            the interactive explainer (static; deployed to GitHub Pages)
 docs/            methodology, how to add an algorithm or a language, results format
 ```
@@ -95,7 +96,7 @@ docs/            methodology, how to add an algorithm or a language, results for
 ## How it works
 
 1. **One problem definition.** [`spec/algorithms.yaml`](spec/algorithms.yaml) defines the cart-pole, the gains and the MPC/MPPI settings. [`spec/generate.py`](spec/generate.py) discretizes and condenses everything once and writes it in every language's native format. No implementation recomputes problem data, so they all solve exactly the same numbers.
-2. **Correctness first.** Every implementation has a `check` mode that runs the same control update the benchmark times, with fixed noise for MPPI. [`tools/validate.py`](tools/validate.py) compares every output with [`generated/reference.json`](generated/reference.json) within the tolerance the registry sets (1e-9 relative for PID, LQR and MPPI; 1e-6 to 1e-5 absolute for fixed-iteration MPC; the true optimum ± 5e-3 for QP libraries). CI fails on any mismatch.
+2. **Correctness first.** Every implementation has a `check` mode that runs the same control update the benchmark times, with fixed noise for MPPI. [`tools/validate.py`](tools/validate.py) compares every output with [`generated/reference.json`](generated/reference.json) within the tolerance the registry sets (1e-9 relative for PID, LQR, MPPI and the matrix-vector product; 1e-6 to 1e-5 absolute for fixed-iteration MPC; the true optimum ± 5e-3 for QP libraries). CI fails on any mismatch.
 3. **One timing protocol.** Each language has a small harness with the same rules. The first calls are timed one by one (JIT compilation shows up here). Then come hundreds to thousands of steady-state samples, with sub-microsecond work timed in batches of 50–1,000. Every sample is stored, not just a mean. Details are in [docs/methodology.md](docs/methodology.md).
 4. **Results as data.** Each run is a directory of JSON lines plus `machine.json`. [`tools/aggregate.py`](tools/aggregate.py) turns runs into the page's data files, and the page lets you switch between result sets.
 

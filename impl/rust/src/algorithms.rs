@@ -2,7 +2,7 @@
 //! Each one is a struct that implements `ControlUpdate`.
 use crate::harness::{ControlUpdate, NoiseKind};
 use crate::params::*;
-use nalgebra::{SMatrix, SVector};
+use nalgebra::{DMatrix, DVector, SMatrix, SVector};
 use rand::{rngs::SmallRng, SeedableRng};
 use rand_distr::{Distribution, Normal};
 use rayon::prelude::*;
@@ -131,7 +131,7 @@ fn draw(e: &mut [f64], rng: &mut SmallRng) {
     for v in e.iter_mut() { *v = nd.sample(rng); }
 }
 fn fixed(e: &mut [f64], k: usize) {
-    for (t, v) in e.iter_mut().enumerate() { *v = MPPI_SIGMA * MPPI_NOISE[(k * MPPI_N + t) % MPPI_NOISE.len()]; }
+    for (t, v) in e.iter_mut().enumerate() { *v = MPPI_SIGMA * NORMALS[(k * MPPI_N + t) % NORMALS.len()]; }
 }
 
 pub struct Mppi { un: Vec<f64>, e: Vec<f64>, s: Vec<f64>, noise: NoiseSource, par: bool }
@@ -178,4 +178,32 @@ impl ControlUpdate for Mppi {
         }
         &self.un
     }
+}
+
+// ---------------------------------------------------------------- matrix-vector product y = A x, size known only at run time
+pub struct MvPlain { n: usize, a: Vec<f64>, x: Vec<f64>, y: Vec<f64> } // a is row-major
+impl MvPlain {
+    pub fn new(n: usize) -> Self { Self { n, a: (0..n * n).map(|i| NORMALS[i % NORMALS.len()]).collect(), x: NORMALS[..n].to_vec(), y: vec![0.0; n] } }
+}
+impl ControlUpdate for MvPlain {
+    fn update(&mut self) -> &[f64] {
+        let (n, x) = (self.n, &black_box(&self.x)[..self.n]);
+        for i in 0..n {
+            let row = &self.a[i * n..(i + 1) * n];
+            let mut a = 0.0;
+            for j in 0..n { a += row[j] * x[j]; }
+            self.y[i] = a;
+        }
+        &self.y
+    }
+}
+
+pub struct MvNaDyn { a: DMatrix<f64>, x: DVector<f64>, y: DVector<f64> }
+impl MvNaDyn {
+    pub fn new(n: usize) -> Self {
+        Self { a: DMatrix::from_fn(n, n, |i, j| NORMALS[(i * n + j) % NORMALS.len()]), x: DVector::from_row_slice(&NORMALS[..n]), y: DVector::zeros(n) }
+    }
+}
+impl ControlUpdate for MvNaDyn {
+    fn update(&mut self) -> &[f64] { self.a.mul_to(black_box(&self.x), &mut self.y); self.y.as_slice() }
 }

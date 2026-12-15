@@ -30,13 +30,24 @@ def pack(a) -> dict:
                 hlo=lo, h=h[lo:hi].tolist(), q=[round(float(v), 1) for v in np.quantile(a, QS)])
 
 
+def old_sweep(run: pathlib.Path) -> dict:
+    """The matrix-vector sweep of result sets from 2026-12-15 and earlier, which have `sweep-<language>.json` instead of `mv*` records."""
+    sweep = {}
+    for f in sorted(run.glob("sweep-*.json")):
+        sweep.update(json.loads(f.read_text()))
+    return {"cpp-eigen-dyn" if k == "cpp-eigen" else k: v for k, v in sweep.items()}  # Eigen's size was dynamic there too
+
+
 def aggregate(run: pathlib.Path) -> dict:
-    runs = []
+    runs, mv = [], {}
     for f in sorted(run.glob("bench-*.jsonl")):
         for line in f.read_text().splitlines():
             if not line.startswith("{"):
                 continue
             r = json.loads(line)
+            if r["algo"].startswith("mv"):  # the page plots only medians against n
+                mv.setdefault(r["impl"], {})[int(r["algo"][2:])] = float(np.median(r["ns"]))
+                continue
             d = dict(impl=r["impl"], lang=r["lang"], lib=r["lib"], algo=r["algo"], batch=r["batch"])
             d.update(pack(r["ns"]))
             d["first"] = float(r["cold"][0]); d["cold"] = [round(v, 1) for v in r["cold"][:60]]
@@ -48,9 +59,8 @@ def aggregate(run: pathlib.Path) -> dict:
             a = np.array(json.loads(f.read_text()), float)
             p = pack(a); p["trace"] = [round(v / 1e3, 1) for v in a[:3000]]
             p["over500"] = int((a > 5e5).sum()); p["over1ms"] = int((a > 1e6).sum()); loops[k] = p
-    sweep = {}
-    for f in sorted(run.glob("sweep-*.json")):
-        sweep.update(json.loads(f.read_text()))
+    sizes = sorted({n for medians in mv.values() for n in medians})
+    sweep = dict(sizes=sizes, **{impl: [medians.get(n) for n in sizes] for impl, medians in mv.items()}) if mv else old_sweep(run)
     spec = yaml.safe_load((ROOT / "spec" / "algorithms.yaml").read_text())
     machine = json.loads((run / "machine.json").read_text()) if (run / "machine.json").exists() else {}
     return dict(id=run.name, meta=machine, edges=dict(lo=0, per_decade=12), runs=runs, loops=loops, sweep=sweep,

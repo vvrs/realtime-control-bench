@@ -25,6 +25,11 @@ MC, MPm, LP, G = CP["mc"], CP["mp"], CP["l"], CP["g"]
 TOT = MC + MPm; PML = MPm * LP
 
 
+def normals(rows, cols):
+    """The spec's table of standard normals, repeated to fill a matrix row by row."""
+    return np.resize(P["normals"], (rows, cols))
+
+
 @dataclass
 class Impl:
     impl: str            # implementation id, e.g. "py-numpy"
@@ -262,7 +267,7 @@ def _rollout_py(Un, e, x0):
     return c
 
 
-FIXED_NOISE = SIG * np.array(P["mppi_noise"])[np.arange(KS * NS) % len(P["mppi_noise"])].reshape(KS, NS)
+FIXED_NOISE = SIG * normals(KS, NS)
 
 
 def _mppi_py(noise=None):
@@ -366,6 +371,41 @@ def _mppi_nb(noise=None, parallel=False):
 
 
 # ============================================================ registry
+# ============================================================ matrix-vector product y = A x
+def _mv_py(n):
+    A = normals(n, n).tolist(); x = P["normals"][:n]
+    return lambda: [sum(a * b for a, b in zip(row, x)) for row in A]
+
+
+def _mv_np(n):
+    A = normals(n, n); x = np.array(P["normals"][:n])
+    return lambda: A @ x
+
+
+_MV_NB = None
+
+
+def _mv_nb(n):
+    global _MV_NB
+    if _MV_NB is None:
+        njit, _ = _numba()
+
+        @njit
+        def k(A, x, y):
+            n = A.shape[0]
+            for i in range(n):
+                a = 0.0
+                for j in range(n):
+                    a += A[i, j] * x[j]
+                y[i] = a
+        _MV_NB = k
+    A = normals(n, n); x = np.array(P["normals"][:n]); y = np.zeros(n)
+    def fn():
+        _MV_NB(A, x, y); return y
+    return fn
+
+
+# ============================================================ registry
 def _registry() -> list[Impl]:
     reg: list[Impl] = [
         Impl("py-pure", "plain", "pid", lambda noise: _pid_bench(_pid_py, YM), batch=200),
@@ -390,6 +430,12 @@ def _registry() -> list[Impl]:
         Impl("py-numba", "Numba", "mppi", _mppi_nb, scale=1.2, kw={"nmax": 1500}),
         Impl("py-numba-par", "Numba, all threads", "mppi", lambda noise: _mppi_nb(noise, parallel=True), scale=1.2, kw={"nmax": 1500}),
     ]
+    for n, batch in ((int(n), batch) for n, batch in P["mv"].items()):
+        reg += [
+            Impl("py-pure", "plain", f"mv{n}", lambda noise, n=n: _mv_py(n), batch=batch, scale=0.2),
+            Impl("py-numpy", "NumPy", f"mv{n}", lambda noise, n=n: _mv_np(n), batch=batch, scale=0.2),
+            Impl("py-numba", "Numba", f"mv{n}", lambda noise, n=n: _mv_nb(n), batch=batch, scale=0.2),
+        ]
     return reg
 
 

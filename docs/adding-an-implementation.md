@@ -9,7 +9,7 @@ Every language directory has the same three pieces:
 | | harness (timing) | algorithms | registry + CLI |
 |---|---|---|---|
 | Python | `rtcb/harness.py` | `rtcb/algorithms.py` | `REGISTRY` in `rtcb/algorithms.py`, CLI in `rtcb/__main__.py` |
-| C++ | `src/harness.hpp` | `src/algorithms.hpp` | `registry()` in `src/main.cpp` |
+| C++ | `src/harness.hpp` | `src/algorithms.hpp`, `src/matvec.cpp` | `registry()` in `src/main.cpp` |
 | Rust | `src/harness.rs` | `src/algorithms.rs` | `registry()` in `src/main.rs` |
 | Julia | `src/harness.jl` | `src/algorithms.jl` | `registry()` in `bench.jl` |
 | JavaScript | `bench.js` | `site/ctl.js` (shared with the page) | `registry` in `bench.js` |
@@ -25,6 +25,7 @@ Rules that keep the comparison fair:
 2. No allocation in the timed call where the language allows it; allocate in `make`.
 3. State that persists between control ticks on a real robot (the MPPI nominal sequence, filter states) persists between calls.
 4. Keep the plain version. A faster variant (SIMD, a different library, a GPU) is a *new* implementation id, so both show up.
+5. In C++, put a new algorithm in its own source file, like `src/matvec.cpp`. Code added to a shared file can change how the compiler optimizes the implementations already in it.
 
 Run `make check` and add the label to `IMPL` in [`site/bench.js`](../site/bench.js).
 

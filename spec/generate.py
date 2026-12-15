@@ -41,11 +41,12 @@ def build(spec: dict) -> tuple[dict, dict]:
     K12 = rng.normal(size=(P["lqr"]["m"], P["lqr"]["n"])) * 0.5
     x12 = rng.normal(size=P["lqr"]["n"])
     ymeas = np.sin(np.arange(1024) * 0.01) * 0.5
-    noise = np.random.default_rng(P["mppi_check_noise"]["seed"]).normal(size=P["mppi_check_noise"]["n"])
+    normals = np.random.default_rng(P["normals"]["seed"]).normal(size=P["normals"]["n"])
+    mv = {str(n): int(batch) for n, batch in P["mv"]["batch"].items()}
 
     data = dict(
         cartpole=cp, dt=P["mpc"]["dt"], A=A, B=B[:, 0], Q=P["mpc"]["Q"], R=P["mpc"]["R"], Pt=Pt, umax=umax, x0=x0,
-        mpc=mpc, K12=K12, x12=x12, pid=P["pid"], ymeas=ymeas, mppi=P["mppi"], mppi_noise=noise, check_calls=calls,
+        mpc=mpc, K12=K12, x12=x12, pid=P["pid"], ymeas=ymeas, mppi=P["mppi"], mv=mv, normals=normals, check_calls=calls,
     )
     # One list per algorithm: the full output of each of the `calls` control updates that `check` runs in a row.
     reference = {
@@ -53,7 +54,8 @@ def build(spec: dict) -> tuple[dict, dict]:
         "lqr": [-K12 @ x12] * calls["lqr"],
         **{f"mpc{N}": [fista(v["H"], v["F"] @ x0, v["L"], umax, v["iters"])] * calls[f"mpc{N}"] for N, v in mpc.items()},
         **{f"mpc{N}_opt": [optimum(v["H"], v["F"] @ x0, v["L"], umax)] * calls[f"mpc{N}"] for N, v in mpc.items()},
-        "mppi": mppi_reference(P["mppi"], cp, noise, x0, umax, calls["mppi"]),
+        "mppi": mppi_reference(P["mppi"], cp, normals, x0, umax, calls["mppi"]),
+        **{f"mv{n}": [matvec(normals, int(n))] * calls[f"mv{n}"] for n in mv},
     }
     return plain(data), plain(reference)
 
@@ -130,11 +132,11 @@ def pid_reference(pid, ymeas, calls):
     return out
 
 
-def mppi_reference(mppi, cp, noise, x0, umax, calls):
+def mppi_reference(mppi, cp, normals, x0, umax, calls):
     """Input sequence after each MPPI update, with the fixed noise in place of random draws."""
     mc, mp, l, g = (cp[k] for k in ("mc", "mp", "l", "g")); tot = mc + mp; pml = mp * l
     K, N, h, w = mppi["K"], mppi["N"], mppi["dt"], mppi["w"]
-    E = mppi["sigma"] * noise[np.arange(K * N) % len(noise)].reshape(K, N)
+    E = mppi["sigma"] * normals[np.arange(K * N) % len(normals)].reshape(K, N)
     U = np.zeros(N); out = []
     for _ in range(calls):
         x, xd, th, thd = (np.full(K, v) for v in x0); c = np.zeros(K)
@@ -151,6 +153,11 @@ def mppi_reference(mppi, cp, noise, x0, umax, calls):
     return out
 
 
+def matvec(normals, n):
+    """y = A x, with A (row by row) and x both read from the start of the table of normals."""
+    return normals[np.arange(n * n) % len(normals)].reshape(n, n) @ normals[:n]
+
+
 # ================================================================ writers: problem data -> the text of every params file
 def constants(d: dict) -> dict:
     """Name -> int, float, or list of floats, for the compiled languages. Matrices are flat and row-major."""
@@ -160,7 +167,7 @@ def constants(d: dict) -> dict:
     reals = dict(DT=d["dt"], UMAX=d["umax"], MC=cp["mc"], MP=cp["mp"], LP=cp["l"], G=cp["g"], X0=d["x0"], K12=d["K12"], X12=d["x12"],
                  **{f"PID_{k.upper()}": pid[k] for k in ("kp", "ki", "kd", "dt", "alpha", "imax", "umax")}, YMEAS=d["ymeas"],
                  MPPI_DT=mppi["dt"], MPPI_SIGMA=mppi["sigma"], MPPI_LAMBDA=mppi["lam"], MPPI_R=mppi["r"], MPPI_W=mppi["w"],
-                 MPPI_NOISE=d["mppi_noise"],
+                 NORMALS=d["normals"],
                  **{f"{name}{N}": v[name] for N, v in d["mpc"].items() for name in ("H", "F", "L")})
     return {**counts, **{k: [float(x) for x in np.ravel(v)] if isinstance(v, list) else float(v) for k, v in reals.items()}}
 
@@ -177,6 +184,8 @@ def cpp(d: dict) -> str:
         out.append(f"template <> struct Mpc<{N}> {{ static constexpr const double (&H)[{len(v['H']) ** 2}] = H{N}, (&F)[{4 * len(v['F'])}] = F{N}; "
                    f"static constexpr double L = L{N}; static constexpr int iters = IT{N}; }};")
     out.append(f"using MpcHorizons = std::integer_sequence<int, {', '.join(d['mpc'])}>;")
+    sizes = ", ".join(f"{{{n}, {batch}}}" for n, batch in d["mv"].items())
+    out += ["struct MvSize { int n, batch; };", f"constexpr MvSize MV[{len(d['mv'])}] = {{{sizes}}};"]
     calls = ", ".join(f'{{"{a}", {n}}}' for a, n in d["check_calls"].items())
     out += ["struct CheckCalls { const char* algo; int calls; };",
             f"constexpr CheckCalls CHECK_CALLS[{len(d['check_calls'])}] = {{{calls}}};", "}  // namespace params"]
@@ -192,6 +201,8 @@ def rust(d: dict) -> str:
             out.append(f"pub const {name}: {'usize' if isinstance(v, int) else 'f64'} = {v!r};")
     calls = ", ".join(f'("{a}", {n})' for a, n in d["check_calls"].items())
     out.append(f"pub const CHECK_CALLS: [(&str, usize); {len(d['check_calls'])}] = [{calls}];")
+    sizes = ", ".join(f"({n}, {batch})" for n, batch in d["mv"].items())
+    out.append(f"pub const MV: [(usize, usize); {len(d['mv'])}] = [{sizes}];  // (n, batch)")
     return "\n".join(out) + "\n"
 
 
@@ -204,6 +215,7 @@ def julia(d: dict) -> str:
             out.append(f"const {name} = {v!r}")
     out.append(f"const CHECK_CALLS = Dict({', '.join(f'{json.dumps(a)} => {n}' for a, n in d['check_calls'].items())})")
     out.append(f"const MPC = Dict({', '.join(f'{N} => (H = H{N}, F = F{N}, L = L{N}, iters = IT{N})' for N in d['mpc'])})")
+    out.append(f"const MV = [{', '.join(f'(n = {n}, batch = {batch})' for n, batch in d['mv'].items())}]")
     return "\n".join(out) + "\n"
 
 

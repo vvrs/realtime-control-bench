@@ -7,7 +7,7 @@ A run is a directory `results/<run-id>/`:
 | `machine.json` | label, date, CPU, core count, OS, toolchain versions, build flags, commit, notes |
 | `bench-<language>.jsonl` | one timing record per line (below) |
 | `loop-<scenario>.json` | JSON array of wake-up lateness in ns per tick; scenarios `cpp_idle`, `py_idle`, `cpp_load`, `py_load`, `cpp_fifo_load` |
-| `sweep-<language>.json` | `{"sizes": [...], "<impl>": [ns per size, ...]}` for the matrix-vector sweep |
+| `sweep-<language>.json` | only in result sets from 2026-12-15 and earlier: `{"sizes": [...], "<impl>": [ns per size, ...]}` for the matrix-vector product, now the `mv2` to `mv512` timing records |
 
 ## Timing record
 
@@ -29,4 +29,4 @@ A run is a directory `results/<run-id>/`:
 
 ## Site data
 
-`tools/aggregate.py` reduces each run to `site/data/<run-id>.json`: percentiles, a 12-bins-per-decade histogram, a 201-point quantile function (used by the page to replay measured timing inside the simulations), and the first 60 cold calls. It also writes `site/data/index.json`, which lists the runs. The run whose `machine.json` has `"default": true` opens first.
+`tools/aggregate.py` reduces each run to `site/data/<run-id>.json`: percentiles, a 12-bins-per-decade histogram, a 201-point quantile function (used by the page to replay measured timing inside the simulations), and the first 60 cold calls. For the matrix-vector product it keeps only the medians, as one list per implementation. It also writes `site/data/index.json`, which lists the runs. The run whose `machine.json` has `"default": true` opens first.

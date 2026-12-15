@@ -14,7 +14,9 @@ problem:
     x0: [0.4, 0.0, 0.18, 0.0]                           # large enough that the input limit is active
     iters: {10: 60, 20: 400, 40: 4800}                  # FISTA iterations to reach 1e-3 of the optimum (checked offline)
   mppi: {K: 1024, N: 30, dt: 0.02, sigma: 4.0, lam: 1.0, w: [10.0, 0.5, 50.0, 0.5], r: 0.01}
-  mppi_check_noise: {n: 1021, seed: 11}                 # fixed noise for `check`; n is prime, so no two rollouts are equal
+  mv:                                                   # matrix-vector product y = A x, filled from `normals`
+    batch: {2: 1000, 4: 1000, 8: 1000, 16: 256, 32: 64, 64: 16, 128: 4, 256: 1, 512: 1}   # calls per timing sample at each n
+  normals: {n: 1021, seed: 11}                          # standard normals: MPPI's noise in `check`, and mv's data; n is prime, so rows differ
 
 # Implementations that call a QP library converge to the true optimum rather than the fixed-iteration FISTA answer;
 # tools/validate.py compares them with generated/reference.json["mpcN_opt"] within `solver_atol`.
@@ -49,3 +51,39 @@ algorithms:
     summary: Model predictive path integral control on the nonlinear cart-pole, 1024 rollouts x 30 steps.
     # The input sequence carries over between calls; the input limit first acts on it in the third.
     check: {calls: 3, what: "input sequence (30 values) under fixed noise", atol: 1.0e-9, rtol: 1.0e-9}
+  - id: mv2
+    name: Matrix-vector 2x2
+    summary: One dense matrix-vector product y = A x. Not a controller; the sizes together separate call overhead from arithmetic.
+    check: {calls: 2, what: "y (2 values)", atol: 1.0e-9, rtol: 1.0e-9}
+  - id: mv4
+    name: Matrix-vector 4x4
+    summary: As mv2 with a 4x4 matrix.
+    check: {calls: 2, what: "y (4 values)", atol: 1.0e-9, rtol: 1.0e-9}
+  - id: mv8
+    name: Matrix-vector 8x8
+    summary: As mv2 with an 8x8 matrix.
+    check: {calls: 2, what: "y (8 values)", atol: 1.0e-9, rtol: 1.0e-9}
+  - id: mv16
+    name: Matrix-vector 16x16
+    summary: As mv2 with a 16x16 matrix.
+    check: {calls: 2, what: "y (16 values)", atol: 1.0e-9, rtol: 1.0e-9}
+  - id: mv32
+    name: Matrix-vector 32x32
+    summary: As mv2 with a 32x32 matrix.
+    check: {calls: 2, what: "y (32 values)", atol: 1.0e-9, rtol: 1.0e-9}
+  - id: mv64
+    name: Matrix-vector 64x64
+    summary: As mv2 with a 64x64 matrix.
+    check: {calls: 2, what: "y (64 values)", atol: 1.0e-9, rtol: 1.0e-9}
+  - id: mv128
+    name: Matrix-vector 128x128
+    summary: As mv2 with a 128x128 matrix.
+    check: {calls: 2, what: "y (128 values)", atol: 1.0e-9, rtol: 1.0e-9}
+  - id: mv256
+    name: Matrix-vector 256x256
+    summary: As mv2 with a 256x256 matrix.
+    check: {calls: 2, what: "y (256 values)", atol: 1.0e-9, rtol: 1.0e-9}
+  - id: mv512
+    name: Matrix-vector 512x512
+    summary: As mv2 with a 512x512 matrix.
+    check: {calls: 2, what: "y (512 values)", atol: 1.0e-9, rtol: 1.0e-9}

@@ -138,7 +138,7 @@ const NoiseSource = Union{RandomNoise,FixedNoise}
 end
 @inline function fill_noise!(::FixedNoise, E::Matrix{Float64}, c::Int, k::Int)
     for t in 1:MPPI_N
-        E[t, k] = MPPI_SIGMA * MPPI_NOISE[((k - 1) * MPPI_N + t - 1) % length(MPPI_NOISE) + 1]
+        E[t, k] = MPPI_SIGMA * NORMALS[((k - 1) * MPPI_N + t - 1) % length(NORMALS) + 1]
     end
 end
 
@@ -184,3 +184,28 @@ function solve!(m::Mppi)
     end
     return Un
 end
+
+# ------------------------------------------------------------------ matrix-vector product y = A x
+mv_matrix(n::Int) = [NORMALS[(i - 1) % length(NORMALS) + 1] for i in 1:n * n]   # row-major
+
+struct MvPlain
+    n::Int; A::Vector{Float64}; x::Vector{Float64}; y::Vector{Float64}
+end
+MvPlain(n::Int) = MvPlain(n, mv_matrix(n), NORMALS[1:n], zeros(n))
+function solve!(w::MvPlain)
+    n, A, x, y = w.n, w.A, w.x, w.y
+    @inbounds for i in 1:n
+        a = 0.0; o = (i - 1) * n
+        for j in 1:n
+            a += A[o + j] * x[j]
+        end
+        y[i] = a
+    end
+    return y
+end
+
+struct MvBlas
+    A::Matrix{Float64}; x::Vector{Float64}; y::Vector{Float64}
+end
+MvBlas(n::Int) = MvBlas(rowmajor(mv_matrix(n), n, n), NORMALS[1:n], zeros(n))
+solve!(w::MvBlas) = mul!(w.y, w.A, w.x)

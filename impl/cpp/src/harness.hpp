@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdio>
 #include <functional>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
@@ -16,6 +17,11 @@ template <class T> inline void escape(T* p) { asm volatile("" : : "g"(p) : "memo
 using Output = std::span<const double>;         // the full output of one control update
 using ControlUpdate = std::function<Output()>;  // what `bench` times and `check` validates
 enum class Noise { random, fixed };             // MPPI's noise source: random for `bench`, fixed for `check`
+
+// A control update that owns an S built from `args`.
+template <class S, class... Args> ControlUpdate update_of(Args... args) {
+  return [s = std::make_shared<S>(args...)] { return s->update(); };
+}
 
 struct Budget {
   double seconds = 2.5; int nmax = 5000, nmin = 8, ncold = 40;

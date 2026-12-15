@@ -125,7 +125,7 @@
   function sweep() {
     const svg = $('sweepSvg'); clear(svg); const sw = S.D.sweep, sizes = sw.sizes;
     const w = W(svg), h = Math.max(300, Math.min(420, w * 0.5)); svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.setAttribute('height', h);
-    const lines = [['py-pure', 'Python plain', 'Python'], ['py-numpy', 'NumPy', 'Python'], ['py-numba', 'Numba', 'Python'], ['js-plain', 'JavaScript', 'JavaScript'], ['jl-plain', 'Julia loops', 'Julia'], ['jl-blas', 'Julia BLAS', 'Julia'], ['cpp-plain', 'C++ loops', 'C++'], ['cpp-eigen', 'Eigen', 'C++']].filter(([k]) => sw[k]);
+    const lines = [['py-pure', 'Python plain', 'Python'], ['py-numpy', 'NumPy', 'Python'], ['py-numba', 'Numba', 'Python'], ['js-plain', 'JavaScript', 'JavaScript'], ['jl-plain', 'Julia loops', 'Julia'], ['jl-blas', 'Julia BLAS', 'Julia'], ['cpp-plain', 'C++ loops', 'C++'], ['cpp-eigen-dyn', 'Eigen', 'C++'], ['rs-plain', 'Rust loops', 'Rust'], ['rs-nalgebra-dyn', 'nalgebra', 'Rust']].filter(([k]) => sw[k]);
     const a = 1, b = 1e7, x0 = 56, x1 = w - (w < 560 ? 82 : 110), base = h - 34, sf = w < 560 ? 11 : 12.5;
     const X = (n) => logMap(n, 2, 512, x0, x1), Y = (t) => logMap(Math.max(a, t), a, b, base, 10);
     for (const d of decades(a, b)) { el('line', { x1: x0, x2: x1, y1: Y(d), y2: Y(d), stroke: C.line }, svg); text(svg, x0 - 6, Y(d) + 4, tickLab(d), { 'text-anchor': 'end' }); }
@@ -134,7 +134,7 @@
     const ends = [];
     for (const [k, lab, lang] of lines) {
       const ys = sw[k]; const pts = sizes.map((n, i) => (ys[i] ? [X(n), Y(ys[i])] : null)).filter(Boolean);
-      el('polyline', { points: pts.map((p) => p.join(',')).join(' '), fill: 'none', stroke: col(lang), 'stroke-width': k === 'py-numpy' || k === 'cpp-eigen' || k === 'jl-blas' ? 3 : 2, 'stroke-dasharray': k === 'py-numba' || k === 'cpp-plain' || k === 'jl-plain' ? '6 4' : '' }, svg);
+      el('polyline', { points: pts.map((p) => p.join(',')).join(' '), fill: 'none', stroke: col(lang), 'stroke-width': k === 'py-numpy' || k === 'cpp-eigen-dyn' || k === 'rs-nalgebra-dyn' || k === 'jl-blas' ? 3 : 2, 'stroke-dasharray': k === 'py-numba' || k === 'cpp-plain' || k === 'jl-plain' || k === 'rs-plain' ? '6 4' : '' }, svg);
       pts.forEach((p) => el('circle', { cx: p[0], cy: p[1], r: 2.8, fill: col(lang) }, svg));
       const lp = pts[pts.length - 1]; ends.push({ y: lp[1], x: lp[0], lab, c: col(lang) });
     }
@@ -143,7 +143,7 @@
     const np2 = sw['py-numpy'][0], pp = sw['py-pure'];
     text(svg, X(8), Y(np2) - 12, 'NumPy floor ≈ ' + fmtT(np2) + ' per call', { fill: C.ink, 'font-size': 12.5, 'text-anchor': 'middle' });
     const cross = sizes.findIndex((n, i) => pp[i] && pp[i] > sw['py-numpy'][i]);
-    const ep = sw['cpp-eigen'], cp = sw['cpp-plain'];
+    const ep = sw['cpp-eigen-dyn'], cp = sw['cpp-plain'];
     $('sweepNote').textContent = `Three regimes. Tiny problems are pure overhead: a NumPy call never costs less than about ${fmtT(np2)}. For one whole matrix-vector product NumPy already beats plain Python at n = ${sizes[cross]}; it lost on PID because a PID is a dozen separate scalar operations, each paying that floor. Mid-size problems are interpreter-bound: plain Python grows as n² × about ${fmtT(pp[6] / (sizes[6] ** 2))} per multiply-add, and at n = 128 it is ${Math.round(pp[6] / ep[6])}× slower than Eigen. Large problems are compute- and memory-bound: Eigen and NumPy (which calls BLAS) converge, ${fmtT(ep[8])} vs ${fmtT(sw['py-numpy'][8])} at n = 512, while naive loops fall ${(cp[8] / ep[8]).toFixed(1)}× behind because the compiler won't vectorize a floating-point sum without permission to reorder it.`;
   }
 
