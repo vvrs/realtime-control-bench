@@ -10,5 +10,6 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/validate.py` correctness check against the references; CI runs it for all five languages.
 - Loop wake-up jitter and matrix-vector size-sweep experiments.
 - Reference result set: Intel Xeon 2.3 GHz cloud VM, 2 vCPUs (Python, C++, Rust, JavaScript).
+- GitHub Actions result set with all five languages (Intel Xeon 6975P-C, 4 vCPUs).
 - Interactive explainer site with live cart-pole, stability-map, Nyquist and navigation-stack simulations, and a result-set selector.
 - Dockerfile with every toolchain; workflows for CI, full benchmark runs on GitHub Actions, and GitHub Pages.

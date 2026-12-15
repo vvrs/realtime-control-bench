@@ -29,7 +29,7 @@ Differences that remain come from floating-point summation order: SIMD in Eigen,
 
 ## Timing protocol (identical in every language)
 
-1. **Cold calls.** Up to 40 calls are timed one by one (200 in JavaScript, where tiered JIT takes longer). They are stored as `cold`, so the first call shows JIT compilation (Numba, Julia, V8) and cache warm-up.
+1. **Cold calls.** Up to 40 calls are timed one by one (200 in JavaScript, where tiered JIT takes longer). They are stored as `cold`, so the first call shows JIT compilation (Numba, Julia, V8) and cache warm-up. Julia's first call is timed through dynamic dispatch (`invokelatest`) before the specialized harness runs; otherwise compilation would happen before the clock starts.
 2. **Sample count.** It is chosen so measuring takes ≈ 2.5 s, with a floor of 8 samples and a cap of 5,000. Very slow variants such as pure-Python MPC get a longer budget.
 3. **Batching.** Work that takes under about a microsecond (PID, LQR) is timed in batches of 50–1,000 calls, and each sample is the batch mean. This keeps the clock's own cost (20–60 ns) out of the result, but it also smooths the tail for those two algorithms.
 4. **Clocks.** `perf_counter_ns` (Python), `std::chrono::steady_clock` (C++), `std::time::Instant` (Rust), `time_ns` (Julia), `process.hrtime.bigint` (Node).
