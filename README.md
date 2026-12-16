@@ -67,7 +67,7 @@ make bench      # full run into results/<date>-<host>/ and rebuild the site data
 make serve      # preview the page at http://localhost:8000
 ```
 
-Requirements: Python ≥ 3.10, a C++23 compiler (GCC 12 or newer), CMake ≥ 3.20 and Eigen 3.4 (fetched automatically if not installed). Rust, Node ≥ 20 and Julia ≥ 1.10 are optional: missing toolchains are skipped. For a quick smoke test use `make bench QUICK=--quick RUN=smoke`. A single Docker image with every toolchain is in [`docker/`](docker/Dockerfile):
+Requirements: Python ≥ 3.10, a C++23 compiler (GCC 12 or newer), CMake ≥ 3.20 and Eigen 3.4 (fetched automatically if not installed). Rust, Node ≥ 20 and Julia ≥ 1.10 are optional: missing toolchains are skipped, and `make check` names what it could not check. For a quick smoke test use `make bench QUICK=--quick RUN=smoke`. A single Docker image with every toolchain is in [`docker/`](docker/Dockerfile):
 
 ```bash
 docker build -t rtcb -f docker/Dockerfile .
@@ -79,7 +79,7 @@ Run it on your robot's computer: the numbers that matter are the ones from your 
 ## Repository layout
 
 ```
-spec/            algorithms.yaml (problem data + algorithm registry) and generate.py
+spec/            algorithms.yaml (problem data + catalogue of algorithms, languages, implementations) and generate.py
 generated/       params for every language (.json .h .rs .jl .js) and reference.json, written by spec/generate.py
 impl/python/     rtcb package: harness + plain / NumPy / Numba / OSQP / Clarabel / cvxpy implementations
 impl/cpp/        CMake project: plain loops, Eigen (fixed and dynamic), OpenMP
@@ -87,7 +87,7 @@ impl/rust/       Cargo project: plain arrays, nalgebra, rayon
 impl/julia/      Julia project: plain loops, LinearAlgebra (BLAS), StaticArrays, threads
 impl/js/         Node runner for site/ctl.js, the same file the web page runs
 experiments/     loop wake-up jitter (C++/Python)
-tools/           validate.py, aggregate.py, machine_info.py
+tools/           validate.py, aggregate.py, machine_info.py; catalogue.py reads the catalogue for the first two
 results/<run>/   raw timing samples (JSON lines), jitter traces and machine.json for each run
 site/            the interactive explainer (static; deployed to GitHub Pages)
 docs/            methodology, how to add an algorithm or a language, results format
@@ -96,7 +96,7 @@ docs/            methodology, how to add an algorithm or a language, results for
 ## How it works
 
 1. **One problem definition.** [`spec/algorithms.yaml`](spec/algorithms.yaml) defines the cart-pole, the gains and the MPC/MPPI settings. [`spec/generate.py`](spec/generate.py) discretizes and condenses everything once and writes it in every language's native format. No implementation recomputes problem data, so they all solve exactly the same numbers.
-2. **Correctness first.** Every implementation has a `check` mode that runs the same control update the benchmark times, with fixed noise for MPPI. [`tools/validate.py`](tools/validate.py) compares every output with [`generated/reference.json`](generated/reference.json) within the tolerance the registry sets (1e-9 relative for PID, LQR, MPPI and the matrix-vector product; 1e-6 to 1e-5 absolute for fixed-iteration MPC; the true optimum ± 5e-3 for QP libraries). CI fails on any mismatch.
+2. **Correctness first.** Every implementation has a `check` mode that runs the same control update the benchmark times, with fixed noise for MPPI. [`tools/validate.py`](tools/validate.py) compares every output with [`generated/reference.json`](generated/reference.json) within the tolerance the spec sets (1e-9 relative for PID, LQR, MPPI and the matrix-vector product; 1e-6 to 1e-5 absolute for fixed-iteration MPC; the true optimum ± 5e-3 for QP libraries). CI fails on any mismatch, and on any implementation in the spec's catalogue that gave no output.
 3. **One timing protocol.** Each language has a small harness with the same rules. The first calls are timed one by one (JIT compilation shows up here). Then come hundreds to thousands of steady-state samples, with sub-microsecond work timed in batches of 50–1,000. Every sample is stored, not just a mean. Details are in [docs/methodology.md](docs/methodology.md).
 4. **Results as data.** Each run is a directory of JSON lines plus `machine.json`. [`tools/aggregate.py`](tools/aggregate.py) turns runs into the page's data files, and the page lets you switch between result sets.
 
@@ -112,7 +112,7 @@ Planned and wanted ([open an issue](https://github.com/vvrs/realtime-control-ben
 
 ## Results format
 
-Every timing record is one JSON line: implementation id, language, library, algorithm, batch size, the steady-state samples in nanoseconds (`ns`), and the first calls (`cold`). See [docs/results-format.md](docs/results-format.md).
+Every timing record is one JSON line: implementation id, language, algorithm, batch size, the steady-state samples in nanoseconds (`ns`), and the first calls (`cold`). See [docs/results-format.md](docs/results-format.md).
 
 ## Citing
 

@@ -40,3 +40,4 @@ pub static F40: [f64; 160] = [-134.02287744543787, -235.066032016856, -12109.235
 pub const L40: f64 = 518.3264943798558;
 pub const CHECK_CALLS: [(&str, usize); 15] = [("pid", 1000), ("lqr", 2), ("mpc10", 2), ("mpc20", 2), ("mpc40", 2), ("mppi", 3), ("mv2", 2), ("mv4", 2), ("mv8", 2), ("mv16", 2), ("mv32", 2), ("mv64", 2), ("mv128", 2), ("mv256", 2), ("mv512", 2)];
 pub const MV: [(usize, usize); 9] = [(2, 1000), (4, 1000), (8, 1000), (16, 256), (32, 64), (64, 16), (128, 4), (256, 1), (512, 1)];  // (n, batch)
+macro_rules! each_horizon { ($m:ident) => { $m!(10, H10, F10, L10, IT10); $m!(20, H20, F20, L20, IT20); $m!(40, H40, F40, L40, IT40); }; }  // calls $m with the condensed QP of every horizon

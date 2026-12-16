@@ -27,7 +27,8 @@ If a number, a claim on the page, or an implementation looks wrong, open an issu
 ## Development
 
 ```bash
-make check                          # build + validate everything you have toolchains for
+make check                          # build + validate everything you have toolchains for; names the rest
+make check REQUIRE=all              # what CI runs: also fails if any catalogued implementation is missing
 make bench QUICK=--quick RUN=dev    # fast smoke run (discard results/dev afterwards)
 make site && make serve             # rebuild and preview the page
 ```

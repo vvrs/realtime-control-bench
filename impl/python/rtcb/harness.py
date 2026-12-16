@@ -30,7 +30,7 @@ class Budget:
         return cls(seconds=0.05, nmax=50, nmin=3, ncold=3)
 
 
-def bench(out: TextIO, impl: str, lang: str, lib: str, algo: str, fn: Callable[[], object],
+def bench(out: TextIO, impl: str, lang: str, algo: str, fn: Callable[[], object],
           budget: Budget, batch: int = 1, scale: float = 1.0, ncold: int | None = None, nmax: int | None = None,
           nmin: int | None = None) -> dict:
     """Time fn and write one record. `scale` stretches the time budget for slow implementations."""
@@ -48,7 +48,7 @@ def bench(out: TextIO, impl: str, lang: str, lib: str, algo: str, fn: Callable[[
         for _ in range(batch):
             fn()
         s.append((pc() - t) / batch)
-    rec = dict(impl=impl, lang=lang, lib=lib, algo=algo, batch=batch, ns=[round(v, 1) for v in s], cold=[float(c) for c in cold])
+    rec = dict(impl=impl, lang=lang, algo=algo, batch=batch, ns=[round(v, 1) for v in s], cold=[float(c) for c in cold])
     out.write(json.dumps(rec) + "\n"); out.flush()
     print(f"  {impl:15s} {algo:7s} n={n:5d}  p50={np.median(s) / 1e3:11.3f} us  p99={np.percentile(s, 99) / 1e3:11.3f} us  first={cold[0] / 1e3:10.1f} us", flush=True)
     return rec

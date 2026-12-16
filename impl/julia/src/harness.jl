@@ -17,7 +17,7 @@ fmt1(x) = @sprintf("%.1f", x)
 
 # `first_ns`: time of the very first call, measured by the caller through dynamic dispatch so that it includes
 # JIT compilation (inside this specialized function the closure would already be compiled before the clock starts).
-function bench(io::IO, impl, lib, algo, f::F, b::Budget; batch::Int=1, scale::Float64=1.0, nmax::Int=0, first_ns::Float64=NaN) where {F}
+function bench(io::IO, impl, algo, f::F, b::Budget; batch::Int=1, scale::Float64=1.0, nmax::Int=0, first_ns::Float64=NaN) where {F}
     secs = b.seconds * scale
     cold = isnan(first_ns) ? Float64[] : [first_ns]; acc = isnan(first_ns) ? 0.0 : first_ns
     for _ in 1:b.ncold                         # the first call includes JIT compilation
@@ -36,7 +36,7 @@ function bench(io::IO, impl, lib, algo, f::F, b::Budget; batch::Int=1, scale::Fl
         end
         s[i] = (time_ns() - t) / batch
     end
-    println(io, "{\"impl\":\"", impl, "\",\"lang\":\"Julia\",\"lib\":\"", lib, "\",\"algo\":\"", algo, "\",\"batch\":", batch,
+    println(io, "{\"impl\":\"", impl, "\",\"lang\":\"Julia\",\"algo\":\"", algo, "\",\"batch\":", batch,
             ",\"ns\":[", join(fmt1.(s), ","), "],\"cold\":[", join(fmt1.(cold), ","), "]}")
     flush(io)
     c = sort(s)

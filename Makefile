@@ -4,11 +4,12 @@
 #   make bench     full benchmark run into results/$(RUN), then rebuild the site data
 #   make site      rebuild site/data from every run in results/
 #   make serve     preview the web page at http://localhost:8000
-# Languages whose toolchain is missing are skipped with a message.
+# Languages whose toolchain is missing are skipped with a message; `make check REQUIRE=all` fails instead.
 
 RUN    ?= $(shell date +%F)-$(shell hostname -s)
 OUT    := results/$(RUN)
 QUICK  ?=
+REQUIRE ?=
 PY     ?= python3
 JULIA  ?= julia
 PYRUN  := PYTHONPATH=impl/python $(PY) -m rtcb
@@ -46,7 +47,7 @@ check: build
 	@if [ -x $(RSBIN) ]; then $(RSBIN) check --out build/checks/rust.jsonl; fi
 	@if $(call have,node); then node impl/js/bench.js check --out build/checks/js.jsonl; else echo "node not found: skipping JavaScript"; fi
 	@if $(call have,$(JULIA)); then $(JLRUN) check --out build/checks/julia.jsonl; else echo "julia not found: skipping Julia"; fi
-	$(PY) tools/validate.py build/checks/*.jsonl
+	$(PY) tools/validate.py $(if $(REQUIRE),--require $(REQUIRE)) build/checks/*.jsonl
 
 # ---------------------------------------------------------------- timing
 bench: build bench-python bench-cpp bench-rust bench-js bench-julia jitter machine site

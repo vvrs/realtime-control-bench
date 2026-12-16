@@ -338,7 +338,7 @@
         let c;
         if (LP.src === 'live') c = r.cost; else if (LP.src === 'x10') c = r.cost * 10; else if (LP.src === 'x50') c = r.cost * 50;
         else { const run = LP.data && LP.data.runs.find((q) => q.impl + '|' + q.algo === LP.src); c = run ? quant(run.q) / 1e9 : r.cost; }
-        if (LP.os && LP.data) c += quant(LP.data.loops[LP.os].q) / 1e9;
+        if (LP.os) c += quant(LP.data.loops[LP.os].q) / 1e9;
         LP.comp.push(c); if (LP.comp.length > 100) LP.comp.shift();
         pred = { x: x.slice() };
         return { u, c };
@@ -353,9 +353,13 @@
     if (LP.data) {
       const algo = LP.ctl === 'lqr' ? 'lqr' : LP.ctl === 'mpc' ? 'mpc' + LP.N : 'mppi';
       const runs = LP.data.runs.filter((r) => r.algo === algo).sort((a, b) => b.p50 - a.p50);
-      for (const r of runs) add(r.impl + '|' + r.algo, `Replay measured ${r.lang} · ${r.lib} (median ${fmtT(r.p50)})`);
+      for (const r of runs) add(r.impl + '|' + r.algo, `Replay measured ${r.lang} · ${r.name} (median ${fmtT(r.p50)})`);
     }
     sel.value = [...sel.options].some((o) => o.value === keep) ? keep : 'live'; LP.src = sel.value;
+  }
+  function osOptions() {
+    const sel = $('lOs'), loops = LP.data.loops; if (!loops[LP.os]) LP.os = '';
+    sel.replaceChildren(new Option('None', ''), ...Object.entries(loops).map(([id, r]) => new Option('Measured loop: ' + r.name, id))); sel.value = LP.os;
   }
   const lCv = canvas($('loopCv'), (ctx, w, h) => { if (lLoop) { const tk = lRec.ticks[lRec.ticks.length - 1]; drawCartPole(ctx, w, h, lLoop.x, { F: lLoop.F, fell: lLoop.fell, umax: 20, track: 1.6, ghost: tk && tk.x && !lLoop.fell ? [tk.x[0], tk.x[2]] : null }); } });
   const lTo = {}; const lTape = canvas($('loopTape'), (ctx, w, h) => { if (lLoop) drawTape(ctx, w, h, lRec, lLoop.t, Math.min(3, Math.max(1.4, 40 / LP.rate)), lTo); });
@@ -398,8 +402,8 @@
   $('lPause').textContent = LP.paused ? 'Play' : 'Pause';
   $('lPause').addEventListener('click', lPause);
   $('lReset').addEventListener('click', build);
-  UI.data.then((d) => { LP.data = d; srcOptions(); }).catch(() => {});
-  UI.onData((d) => { LP.data = d; srcOptions(); });
+  UI.data.then((d) => { LP.data = d; srcOptions(); osOptions(); }).catch(() => {});
+  UI.onData((d) => { LP.data = d; srcOptions(); osOptions(); });
   rebuild();
   lLoop.advance(1.2, lRec);
   let lStat = 0;

@@ -203,6 +203,8 @@ def rust(d: dict) -> str:
     out.append(f"pub const CHECK_CALLS: [(&str, usize); {len(d['check_calls'])}] = [{calls}];")
     sizes = ", ".join(f"({n}, {batch})" for n, batch in d["mv"].items())
     out.append(f"pub const MV: [(usize, usize); {len(d['mv'])}] = [{sizes}];  // (n, batch)")
+    each = " ".join(f"$m!({N}, H{N}, F{N}, L{N}, IT{N});" for N in d["mpc"])
+    out.append(f"macro_rules! each_horizon {{ ($m:ident) => {{ {each} }}; }}  // calls $m with the condensed QP of every horizon")
     return "\n".join(out) + "\n"
 
 

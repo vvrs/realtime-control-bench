@@ -1,6 +1,7 @@
-# Single source of truth for the benchmark: the problem data and the registry of algorithms.
-# Every implementation (impl/<language>) reads the files that spec/generate.py writes from this one,
-# and is checked against generated/reference.json by tools/validate.py.
+# Single source of truth for the benchmark: the problem data, and the catalogue of everything the benchmark contains
+# (algorithms, languages with their implementations, loop-jitter scenarios).
+# Every implementation (impl/<language>) reads the problem data from the files that spec/generate.py writes from this one,
+# and is checked against generated/reference.json by tools/validate.py. The page shows the catalogue's names, in its order.
 
 problem:
   cartpole: {mc: 1.0, mp: 0.1, l: 0.5, g: 9.81}       # cart mass, pole mass, pole half-length (gym convention)
@@ -18,12 +19,7 @@ problem:
     batch: {2: 1000, 4: 1000, 8: 1000, 16: 256, 32: 64, 64: 16, 128: 4, 256: 1, 512: 1}   # calls per timing sample at each n
   normals: {n: 1021, seed: 11}                          # standard normals: MPPI's noise in `check`, and mv's data; n is prime, so rows differ
 
-# Implementations that call a QP library converge to the true optimum rather than the fixed-iteration FISTA answer;
-# tools/validate.py compares them with generated/reference.json["mpcN_opt"] within `solver_atol`.
-solver_impls: [py-osqp, py-cvxpy, py-clarabel]
-solver_atol: 5.0e-3
-
-# Algorithm registry. `check` runs the same control update that `bench` times, `calls` times in a row, and records the
+# `check` runs the same control update that `bench` times, `calls` times in a row, and records the
 # full output of every call; tools/validate.py compares them with the reference within atol + rtol * |reference|.
 algorithms:
   - id: pid
@@ -31,7 +27,7 @@ algorithms:
     summary: One update of a PID with clamped integrator and filtered derivative.
     check: {calls: 1000, what: "u of every update", atol: 1.0e-9, rtol: 1.0e-9}
   - id: lqr
-    name: LQR 12x4
+    name: LQR 12×4
     summary: State feedback u = -K x for a 12-state, 4-input system (one 4x12 matrix-vector product).
     check: {calls: 2, what: "u (4 values)", rtol: 1.0e-9}
   - id: mpc10
@@ -47,43 +43,95 @@ algorithms:
     summary: As mpc10 with a 40-step horizon; ill-conditioned, so it needs 4800 iterations.
     check: {calls: 2, what: "U (40 values), each call from a cold start", atol: 1.0e-5}
   - id: mppi
-    name: MPPI 1024x30
+    name: MPPI 1024×30
     summary: Model predictive path integral control on the nonlinear cart-pole, 1024 rollouts x 30 steps.
     # The input sequence carries over between calls; the input limit first acts on it in the third.
     check: {calls: 3, what: "input sequence (30 values) under fixed noise", atol: 1.0e-9, rtol: 1.0e-9}
   - id: mv2
-    name: Matrix-vector 2x2
+    name: Matrix-vector 2×2
     summary: One dense matrix-vector product y = A x. Not a controller; the sizes together separate call overhead from arithmetic.
     check: {calls: 2, what: "y (2 values)", atol: 1.0e-9, rtol: 1.0e-9}
   - id: mv4
-    name: Matrix-vector 4x4
+    name: Matrix-vector 4×4
     summary: As mv2 with a 4x4 matrix.
     check: {calls: 2, what: "y (4 values)", atol: 1.0e-9, rtol: 1.0e-9}
   - id: mv8
-    name: Matrix-vector 8x8
+    name: Matrix-vector 8×8
     summary: As mv2 with an 8x8 matrix.
     check: {calls: 2, what: "y (8 values)", atol: 1.0e-9, rtol: 1.0e-9}
   - id: mv16
-    name: Matrix-vector 16x16
+    name: Matrix-vector 16×16
     summary: As mv2 with a 16x16 matrix.
     check: {calls: 2, what: "y (16 values)", atol: 1.0e-9, rtol: 1.0e-9}
   - id: mv32
-    name: Matrix-vector 32x32
+    name: Matrix-vector 32×32
     summary: As mv2 with a 32x32 matrix.
     check: {calls: 2, what: "y (32 values)", atol: 1.0e-9, rtol: 1.0e-9}
   - id: mv64
-    name: Matrix-vector 64x64
+    name: Matrix-vector 64×64
     summary: As mv2 with a 64x64 matrix.
     check: {calls: 2, what: "y (64 values)", atol: 1.0e-9, rtol: 1.0e-9}
   - id: mv128
-    name: Matrix-vector 128x128
+    name: Matrix-vector 128×128
     summary: As mv2 with a 128x128 matrix.
     check: {calls: 2, what: "y (128 values)", atol: 1.0e-9, rtol: 1.0e-9}
   - id: mv256
-    name: Matrix-vector 256x256
+    name: Matrix-vector 256×256
     summary: As mv2 with a 256x256 matrix.
     check: {calls: 2, what: "y (256 values)", atol: 1.0e-9, rtol: 1.0e-9}
   - id: mv512
-    name: Matrix-vector 512x512
+    name: Matrix-vector 512×512
     summary: As mv2 with a 512x512 matrix.
     check: {calls: 2, what: "y (512 values)", atol: 1.0e-9, rtol: 1.0e-9}
+
+# Every implementation, under the language whose Runner has it. `algorithms` lists what it computes; `mpc*` means every id
+# that starts with mpc. tools/validate.py compares this list with what the Runners report, so a missing one gets noticed.
+#   name:       what the page calls it, next to its language
+#   short:      label in the matrix-vector chart, where the language is not shown (default: name)
+#   reference:  `optimum` for a QP library, which converges to the true optimum rather than to the fixed-iteration FISTA
+#               answer; compared with generated/reference.json["mpcN_opt"] within `optimum_atol`
+optimum_atol: 5.0e-3
+languages:
+  - name: Python
+    colour: teal                                        # a colour variable of site/index.html
+    implementations:
+      py-pure: {name: plain, short: Python plain, algorithms: [pid, lqr, mpc*, mppi, mv*]}
+      py-numpy: {name: NumPy, algorithms: [pid, lqr, mpc*, mppi, mv*]}
+      py-numba: {name: Numba, algorithms: [pid, lqr, mpc*, mppi, mv*]}
+      py-numba-par: {name: "Numba, all threads", algorithms: [mppi]}
+      py-osqp: {name: "OSQP, sparse QP", algorithms: [mpc*], reference: optimum}
+      py-clarabel: {name: "Clarabel, sparse QP", algorithms: [mpc*], reference: optimum}
+      py-cvxpy: {name: cvxpy → OSQP, algorithms: [mpc*], reference: optimum}
+  - name: JavaScript
+    colour: mustard
+    implementations:
+      js-plain: {name: "V8, typed arrays", short: JavaScript, algorithms: [pid, lqr, mpc*, mppi, mv*]}
+  - name: Julia
+    colour: plum
+    implementations:
+      jl-plain: {name: plain loops, short: Julia loops, algorithms: [pid, lqr, mpc*, mppi, mv*]}
+      jl-blas: {name: LinearAlgebra (BLAS), short: Julia BLAS, algorithms: [mpc*, mv*]}
+      jl-static: {name: StaticArrays, algorithms: [lqr, mpc10, mpc20]}
+      jl-threads: {name: "Threads, all threads", algorithms: [mppi]}
+  - name: C++
+    colour: blue
+    implementations:
+      cpp-plain: {name: plain loops, short: C++ loops, algorithms: [pid, lqr, mpc*, mppi, mv*]}
+      cpp-eigen: {name: "Eigen, fixed size", algorithms: [lqr, mpc*, mppi]}
+      cpp-eigen-dyn: {name: "Eigen, dynamic size", short: Eigen, algorithms: [lqr, mpc*, mv*]}
+      cpp-omp: {name: "OpenMP, all threads", algorithms: [mppi]}
+  - name: Rust
+    colour: rust
+    implementations:
+      rs-plain: {name: plain loops, short: Rust loops, algorithms: [pid, lqr, mpc*, mppi, mv*]}
+      rs-nalgebra: {name: nalgebra, algorithms: [lqr, mpc*]}
+      rs-nalgebra-dyn: {name: "nalgebra, dynamic size", short: nalgebra, algorithms: [mv*]}
+      rs-rayon: {name: "rayon, all threads", algorithms: [mppi]}
+
+# Loop-jitter scenarios, measured by experiments/jitter/run.sh into loop-<id>.json.
+jitter:
+  cpp_idle: {name: "C++, idle", language: C++}
+  py_idle: {name: "Python, idle", language: Python}
+  cpp_load: {name: "C++, CPU loaded", language: C++}
+  py_load: {name: "Python, CPU loaded", language: Python}
+  cpp_fifo_load: {name: "C++, SCHED_FIFO, loaded", language: C++}

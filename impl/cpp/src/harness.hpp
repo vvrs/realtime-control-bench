@@ -30,7 +30,7 @@ struct Budget {
 
 using clk = std::chrono::steady_clock;
 
-inline void bench(FILE* out, const std::string& impl, const std::string& lib, const std::string& algo,
+inline void bench(FILE* out, const std::string& impl, const std::string& algo,
                   const ControlUpdate& update, const Budget& b, int batch = 1, double scale = 1.0, int nmax = 0) {
   const double secs = b.seconds * scale;
   const auto fn = [&update] { escape(update().data()); };  // the whole output counts as used
@@ -50,7 +50,7 @@ inline void bench(FILE* out, const std::string& impl, const std::string& lib, co
     for (int k = 0; k < batch; k++) fn();
     s.push_back(std::chrono::duration<double, std::nano>(clk::now() - t).count() / batch);
   }
-  std::fprintf(out, "{\"impl\":\"%s\",\"lang\":\"C++\",\"lib\":\"%s\",\"algo\":\"%s\",\"batch\":%d,\"ns\":[", impl.c_str(), lib.c_str(), algo.c_str(), batch);
+  std::fprintf(out, "{\"impl\":\"%s\",\"lang\":\"C++\",\"algo\":\"%s\",\"batch\":%d,\"ns\":[", impl.c_str(), algo.c_str(), batch);
   for (int i = 0; i < n; i++) std::fprintf(out, i ? ",%.1f" : "%.1f", s[i]);
   std::fprintf(out, "],\"cold\":[");
   for (size_t i = 0; i < cold.size(); i++) std::fprintf(out, i ? ",%.1f" : "%.1f", cold[i]);

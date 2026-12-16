@@ -27,7 +27,7 @@ Keep the reference simple and obviously correct; speed is the implementations' j
 
 ## 3. Implement it in at least one language
 
-See [adding-an-implementation.md](adding-an-implementation.md). The Python package is the easiest place to start: add a factory in [`impl/python/rtcb/algorithms.py`](../impl/python/rtcb/algorithms.py) and append an `Impl(...)` to the registry.
+See [adding-an-implementation.md](adding-an-implementation.md). The Python package is the easiest place to start: add a factory in [`impl/python/rtcb/algorithms.py`](../impl/python/rtcb/algorithms.py) and append an `Impl(...)` to the registry. Then add the algorithm's id to that implementation's `algorithms` in the spec, so `make check` expects it.
 
 ## 4. Validate and run
 
@@ -36,7 +36,7 @@ make check                          # your implementation must print "ok"
 make bench QUICK=--quick RUN=try    # smoke test the timing path
 ```
 
-The page picks the new algorithm up automatically: add a label for it to `ALGOS` in [`site/bench.js`](../site/bench.js) and it appears in the table and charts.
+The page picks the new algorithm up by itself: every algorithm with results gets a column in the table and a chart, under its `name` from the spec.
 
 ## Good candidates
 

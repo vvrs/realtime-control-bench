@@ -15,4 +15,4 @@ jobs:
       - name: Build the all-languages image
         run: docker build -t rtcb -f docker/Dockerfile .
       - name: Validate inside the image
-        run: docker run --rm rtcb make check
+        run: docker run --rm rtcb make check REQUIRE=all

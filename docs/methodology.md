@@ -26,6 +26,8 @@ Fixed iteration counts and identical data make the comparison about *the cost of
 | MPPI | 3 | all 30 values of the input sequence | 1e-9 absolute + 1e-9 relative |
 | matrix-vector product | 2 | all n outputs | 1e-9 absolute + 1e-9 relative |
 
+The spec also lists which algorithms each implementation computes. An output that is not listed fails the check; a listed one that is missing is named, and fails it in CI.
+
 MPPI draws random noise when it is timed, so no two languages would agree. For `check`, its noise source is swapped for a fixed table (`normals` in the spec); everything after the draw, including the threaded rollouts, is the timed code. Three calls are needed because the input limit first acts on the stored sequence in the third. The random draws themselves are the one part that is not checked.
 
 Differences that remain come from floating-point summation order: SIMD in Eigen, nalgebra and BLAS, and FMA contraction.

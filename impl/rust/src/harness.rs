@@ -23,7 +23,7 @@ impl Budget {
 fn js(v: &[f64]) -> String { v.iter().map(|x| format!("{:.1}", x)).collect::<Vec<_>>().join(",") }
 
 #[allow(clippy::too_many_arguments)]
-pub fn bench(out: &mut dyn Write, imp: &str, lib: &str, algo: &str, c: &mut dyn ControlUpdate, b: Budget, batch: usize, scale: f64, nmax: usize) {
+pub fn bench(out: &mut dyn Write, imp: &str, algo: &str, c: &mut dyn ControlUpdate, b: Budget, batch: usize, scale: f64, nmax: usize) {
     let secs = b.seconds * scale;
     let mut f = || { black_box(c.update()); };
     let mut cold = Vec::new(); let mut acc = 0.0;
@@ -42,7 +42,7 @@ pub fn bench(out: &mut dyn Write, imp: &str, lib: &str, algo: &str, c: &mut dyn 
         for _ in 0..batch { f(); }
         s.push(t.elapsed().as_nanos() as f64 / batch as f64);
     }
-    writeln!(out, "{{\"impl\":\"{}\",\"lang\":\"Rust\",\"lib\":\"{}\",\"algo\":\"{}\",\"batch\":{},\"ns\":[{}],\"cold\":[{}]}}", imp, lib, algo, batch, js(&s), js(&cold)).unwrap();
+    writeln!(out, "{{\"impl\":\"{}\",\"lang\":\"Rust\",\"algo\":\"{}\",\"batch\":{},\"ns\":[{}],\"cold\":[{}]}}", imp, algo, batch, js(&s), js(&cold)).unwrap();
     out.flush().unwrap();
     let mut c = s.clone(); c.sort_by(|a, b| a.partial_cmp(b).unwrap());
     println!("  {:15} {:7} n={:5}  p50={:11.3} us  p99={:11.3} us  first={:10.1} us", imp, algo, n, c[n / 2] / 1e3, c[((n as f64 * 0.99) as usize).min(n - 1)] / 1e3, cold[0] / 1e3);

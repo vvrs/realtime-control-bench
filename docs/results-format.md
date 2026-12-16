@@ -12,10 +12,11 @@ A run is a directory `results/<run-id>/`:
 ## Timing record
 
 ```json
-{"impl": "cpp-eigen", "lang": "C++", "lib": "Eigen, fixed size", "algo": "mpc20",
+{"impl": "cpp-eigen", "lang": "C++", "algo": "mpc20",
  "batch": 1, "ns": [24.1, 24.3, ...], "cold": [31.0, 25.2, ...]}
 ```
 
+- `impl`, `algo`: ids from the catalogue in `spec/algorithms.yaml`, which has their names. Result sets from 2026-12-15 and earlier also have `lib`, a library label that nothing reads any more.
 - `ns`: steady-state samples in nanoseconds. If `batch` > 1, each sample is the mean of `batch` consecutive calls.
 - `cold`: the first calls, one by one, in order (includes JIT compilation).
 
@@ -29,4 +30,4 @@ A run is a directory `results/<run-id>/`:
 
 ## Site data
 
-`tools/aggregate.py` reduces each run to `site/data/<run-id>.json`: percentiles, a 12-bins-per-decade histogram, a 201-point quantile function (used by the page to replay measured timing inside the simulations), and the first 60 cold calls. For the matrix-vector product it keeps only the medians, as one list per implementation. It also writes `site/data/index.json`, which lists the runs. The run whose `machine.json` has `"default": true` opens first.
+`tools/aggregate.py` reduces each run to `site/data/<run-id>.json`: percentiles, a 12-bins-per-decade histogram, a 201-point quantile function (used by the page to replay measured timing inside the simulations), and the first 60 cold calls. For the matrix-vector product it keeps only the medians, as one list per implementation. Names, colours and the order of rows and columns are taken from the catalogue in `spec/algorithms.yaml` and stored in the same file, so the page has no list of its own. It also writes `site/data/index.json`, which lists the runs. The run whose `machine.json` has `"default": true` opens first.

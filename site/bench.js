@@ -5,21 +5,11 @@
   const el = (tag, a = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.append(e); return e; };
   const text = (p, x, y, s, a = {}) => { const t = el('text', { x, y, 'font-size': 12.5, fill: C.mut, 'font-family': 'Roboto, sans-serif', ...a }, p); t.textContent = s; return t; };
   const clear = (svg) => { while (svg.firstChild) svg.firstChild.remove(); };
-  const LANGC = { Python: 'teal', 'C++': 'blue', Rust: 'rust', JavaScript: 'mustard', Julia: 'plum' };
-  const col = (lang) => C[LANGC[lang]] || C.ink;
-  const ALGOS = [['pid', 'PID'], ['lqr', 'LQR 12×4'], ['mpc10', 'MPC N=10'], ['mpc20', 'MPC N=20'], ['mpc40', 'MPC N=40'], ['mppi', 'MPPI 1024×30']];
-  const IMPL = [
-    ['py-pure', 'plain'], ['py-numpy', 'NumPy'], ['py-numba', 'Numba'], ['py-numba-par', 'Numba, all threads'], ['py-osqp', 'OSQP, sparse QP'], ['py-clarabel', 'Clarabel, sparse QP'], ['py-cvxpy', 'cvxpy → OSQP'],
-    ['js-plain', 'V8, typed arrays'],
-    ['jl-plain', 'plain loops'], ['jl-blas', 'LinearAlgebra (BLAS)'], ['jl-static', 'StaticArrays'], ['jl-threads', 'Threads, all threads'],
-    ['cpp-plain', 'plain loops'], ['cpp-eigen', 'Eigen, fixed size'], ['cpp-eigen-dyn', 'Eigen, dynamic size'], ['cpp-omp', 'OpenMP, all threads'],
-    ['rs-plain', 'plain loops'], ['rs-nalgebra', 'nalgebra'], ['rs-rayon', 'rayon, all threads'],
-  ];
-  const LANGOF = (impl) => (impl.startsWith('py') ? 'Python' : impl.startsWith('js') ? 'JavaScript' : impl.startsWith('jl') ? 'Julia' : impl.startsWith('cpp') ? 'C++' : 'Rust');
-  const LABEL0 = (impl) => LABEL[impl] || impl;
-  const LABEL = Object.fromEntries(IMPL);
-  const full = (impl) => LANGOF(impl) + ' · ' + (LABEL[impl] || impl);
+  const col = (lang) => C[S.D.colours[lang]] || C.ink;
+  // Names, colours and order all come with the result set (tools/aggregate.py takes them from the catalogue in spec/).
   const S = { algo: 'mpc20', impl: 'cpp-eigen', loop: 'cpp_load', D: null };
+  const full = (r) => r.lang + ' · ' + r.name;
+  const algoName = () => S.D.algorithms.find((a) => a.id === S.algo).name;
   const get = (impl, algo) => S.D.runs.find((r) => r.impl === impl && r.algo === algo);
   const W = (svg) => svg.clientWidth || svg.getBoundingClientRect().width || 600;
   const decades = (a, b) => { const out = []; for (let e = Math.floor(Math.log10(a)); e <= Math.ceil(Math.log10(b)); e++) out.push(10 ** e); return out; };
@@ -29,7 +19,8 @@
     const f = $('facts'); f.textContent = '';
     const add = (big, small) => { const d = document.createElement('div'); d.className = 'stat'; const b = document.createElement('b'); b.textContent = big; const p = document.createElement('p'); p.textContent = small; d.append(b, p); f.append(d); };
     const all = S.D.runs, minPid = all.filter((r) => r.algo === 'pid').sort((a, b) => a.p50 - b.p50)[0], minMppi = all.filter((r) => r.algo === 'mppi').sort((a, b) => a.p50 - b.p50)[0];
-    const ratio = minMppi.p50 / minPid.p50, mag = 10 ** Math.floor(Math.log10(ratio)); add('≈ ' + (Math.round(ratio / mag * 10) / 10 * mag).toLocaleString() + '×', `between the fastest PID (${full(minPid.impl)}, ${fmtT(minPid.p50)}) and the fastest MPPI (${full(minMppi.impl)}, ${fmtT(minMppi.p50)}). The algorithm choice spans five orders of magnitude.`);
+    if (!minPid || !minMppi) return;
+    const ratio = minMppi.p50 / minPid.p50, mag = 10 ** Math.floor(Math.log10(ratio)); add('≈ ' + (Math.round(ratio / mag * 10) / 10 * mag).toLocaleString() + '×', `between the fastest PID (${full(minPid)}, ${fmtT(minPid.p50)}) and the fastest MPPI (${full(minMppi)}, ${fmtT(minMppi.p50)}). The algorithm choice spans five orders of magnitude.`);
     const pp = get('py-pure', 'pid'), pn = get('py-numpy', 'pid');
     if (!pp || !pn || !get('py-osqp', 'mpc40') || !get('cpp-eigen', 'mpc40') || !get('py-numba', 'mppi')) return;
     add((pn.p50 / pp.p50).toFixed(0) + '× slower', `NumPy runs a scalar PID ${(pn.p50 / pp.p50).toFixed(0)}× slower than plain Python (${fmtT(pn.p50)} vs ${fmtT(pp.p50)}): every NumPy operation pays a fixed call overhead, and a PID is nothing but small operations.`);
@@ -42,16 +33,13 @@
   function matrix() {
     const t = $('mtx'); t.textContent = '';
     const hr = t.insertRow(); const h0 = document.createElement('th'); h0.textContent = 'Implementation'; hr.append(h0);
-    for (const [, l] of ALGOS) { const th = document.createElement('th'); th.className = 'c'; th.textContent = l; hr.append(th); }
+    for (const a of S.D.algorithms) { const th = document.createElement('th'); th.className = 'c'; th.textContent = a.name; hr.append(th); }
     let lastLang = '';
-    const present = new Set(S.D.runs.map((r) => r.impl));
-    const extra = [...present].filter((i) => !LABEL[i]).map((i) => [i, i]);
-    for (const [impl] of [...IMPL, ...extra]) {
-      if (!present.has(impl)) continue;
-      const lang = LANGOF(impl);
-      if (lang !== lastLang) { const g = t.insertRow(); g.className = 'grp'; const c = g.insertCell(); c.colSpan = 7; c.textContent = lang; lastLang = lang; }
-      const r = t.insertRow(); const lc = r.insertCell(); lc.className = 'lab'; const sw = document.createElement('i'); sw.style.background = col(lang); lc.append(sw, document.createTextNode(LABEL0(impl)));
-      for (const [a] of ALGOS) {
+    const rows = new Map(S.D.runs.map((r) => [r.impl, r]));
+    for (const [impl, { lang, name }] of rows) {
+      if (lang !== lastLang) { const g = t.insertRow(); g.className = 'grp'; const c = g.insertCell(); c.colSpan = S.D.algorithms.length + 1; c.textContent = lang; lastLang = lang; }
+      const r = t.insertRow(); const lc = r.insertCell(); lc.className = 'lab'; const sw = document.createElement('i'); sw.style.background = col(lang); lc.append(sw, document.createTextNode(name));
+      for (const { id: a } of S.D.algorithms) {
         const c = r.insertCell(); const run = get(impl, a);
         if (!run) { c.textContent = '·'; c.className = 'na'; continue; }
         const v = (Math.log10(run.p50) - 0) / 9; // 1 ns .. 1 s
@@ -67,7 +55,7 @@
 
   function algoSeg() {
     const s = $('algoSeg'); s.textContent = '';
-    for (const [a, l] of ALGOS) { const lab = document.createElement('label'); lab.className = 'chip'; const i = document.createElement('input'); i.type = 'radio'; i.name = 'cAlgo'; i.value = a; i.checked = a === S.algo; i.addEventListener('change', () => { S.algo = a; if (!get(S.impl, a)) S.impl = S.D.runs.filter((r) => r.algo === a).sort((x, y) => x.p50 - y.p50)[0].impl; renderAll(); }); lab.append(i, document.createTextNode(l)); s.append(lab); }
+    for (const { id: a, name } of S.D.algorithms) { const lab = document.createElement('label'); lab.className = 'chip'; const i = document.createElement('input'); i.type = 'radio'; i.name = 'cAlgo'; i.value = a; i.checked = a === S.algo; i.addEventListener('change', () => { S.algo = a; if (!get(S.impl, a)) S.impl = S.D.runs.filter((r) => r.algo === a).sort((x, y) => x.p50 - y.p50)[0].impl; renderAll(); }); lab.append(i, document.createTextNode(name)); s.append(lab); }
   }
 
   function chart() {
@@ -85,7 +73,7 @@
       const y = top + i * rowH + rowH / 2, c = col(r.lang), sel = r.impl === S.impl;
       const g = el('g', { style: 'cursor:pointer' }, svg);
       if (sel) el('rect', { x: 0, y: y - rowH / 2 + 2, width: w, height: rowH - 4, fill: alpha(C.ink, 0.06), rx: 6 }, g);
-      text(g, 6, y + 4, narrow ? LABEL0(r.impl) : full(r.impl), { fill: C.ink, 'font-size': narrow ? 12 : 13.5, 'font-weight': sel ? 600 : 400 });
+      text(g, 6, y + 4, narrow ? r.name : full(r), { fill: C.ink, 'font-size': narrow ? 12 : 13.5, 'font-weight': sel ? 600 : 400 });
       el('rect', { x: 6, y: y + 8, width: 0, height: 0 }, g);
       el('line', { x1: X(r.q[2]), x2: X(r.q[198]), y1: y, y2: y, stroke: alpha(c, 0.4), 'stroke-width': 9, 'stroke-linecap': 'round' }, g);
       el('line', { x1: X(r.max), x2: X(r.max), y1: y - 7, y2: y + 7, stroke: c, 'stroke-width': 2 }, g);
@@ -93,7 +81,7 @@
       text(g, w - 4, y + 4, fmtT(r.p50), { fill: C.ink, 'font-size': 12.5, 'text-anchor': 'end', 'font-weight': 600 });
       g.addEventListener('click', () => { S.impl = r.impl; renderAll(); });
     });
-    $('chartTitle').textContent = 'Every implementation against the clock: ' + ALGOS.find((x) => x[0] === S.algo)[1];
+    $('chartTitle').textContent = 'Every implementation against the clock: ' + algoName();
   }
 
   function hist() {
@@ -105,7 +93,7 @@
     for (const d of ds) { el('line', { x1: X(d), x2: X(d), y1: 10, y2: base, stroke: C.line }, svg); text(svg, X(d), h - 14, tickLab(d), { 'text-anchor': 'middle' }); }
     r.h.forEach((n, i) => { if (!n) return; const k = r.hlo + i, x = X(edge(k)), x2 = X(edge(k + 1)); const hh = Math.max(1.5, (Math.sqrt(n / mx)) * (base - 24)); el('rect', { x: x + 0.5, y: base - hh, width: Math.max(1, x2 - x - 1), height: hh, fill: alpha(c, 0.75) }, svg); });
     for (const [v, lab] of [[r.p50, 'median'], [r.p99, 'p99'], [r.max, 'worst']]) { el('line', { x1: X(v), x2: X(v), y1: 14, y2: base, stroke: C.ink, 'stroke-dasharray': lab === 'median' ? '' : '3 3' }, svg); text(svg, X(v) + 3, 22 + (lab === 'p99' ? 14 : lab === 'worst' ? 28 : 0), lab + ' ' + fmtT(v), { fill: C.ink, 'font-size': 12 }); }
-    $('histTitle').textContent = full(S.impl) + ', ' + ALGOS.find((x) => x[0] === S.algo)[1];
+    $('histTitle').textContent = full(r) + ', ' + algoName();
     $('histCap').textContent = `${r.n.toLocaleString()} timed samples${r.batch > 1 ? `, each the mean of ${r.batch} calls` : ''}. Median ${fmtT(r.p50)}, 99th percentile ${fmtT(r.p99)}, 99.9th ${fmtT(r.p999)}, worst ${fmtT(r.max)}: the worst is ${(r.max / r.p50).toFixed(1)}× the median. Bar height is the square root of the count, so rare slow calls stay visible.`;
   }
 
@@ -123,20 +111,20 @@
   }
 
   function sweep() {
-    const svg = $('sweepSvg'); clear(svg); const sw = S.D.sweep, sizes = sw.sizes;
+    const svg = $('sweepSvg'); clear(svg); const { sizes, series } = S.D.sweep, sw = Object.fromEntries(series.map((s) => [s.impl, s.ns]));
     const w = W(svg), h = Math.max(300, Math.min(420, w * 0.5)); svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.setAttribute('height', h);
-    const lines = [['py-pure', 'Python plain', 'Python'], ['py-numpy', 'NumPy', 'Python'], ['py-numba', 'Numba', 'Python'], ['js-plain', 'JavaScript', 'JavaScript'], ['jl-plain', 'Julia loops', 'Julia'], ['jl-blas', 'Julia BLAS', 'Julia'], ['cpp-plain', 'C++ loops', 'C++'], ['cpp-eigen-dyn', 'Eigen', 'C++'], ['rs-plain', 'Rust loops', 'Rust'], ['rs-nalgebra-dyn', 'nalgebra', 'Rust']].filter(([k]) => sw[k]);
     const a = 1, b = 1e7, x0 = 56, x1 = w - (w < 560 ? 82 : 110), base = h - 34, sf = w < 560 ? 11 : 12.5;
     const X = (n) => logMap(n, 2, 512, x0, x1), Y = (t) => logMap(Math.max(a, t), a, b, base, 10);
     for (const d of decades(a, b)) { el('line', { x1: x0, x2: x1, y1: Y(d), y2: Y(d), stroke: C.line }, svg); text(svg, x0 - 6, Y(d) + 4, tickLab(d), { 'text-anchor': 'end' }); }
     for (const n of sizes) text(svg, X(n), h - 14, n + '', { 'text-anchor': 'middle' });
     text(svg, (x0 + x1) / 2, h - 0, 'matrix size n (n×n)', { 'text-anchor': 'middle' });
     const ends = [];
-    for (const [k, lab, lang] of lines) {
-      const ys = sw[k]; const pts = sizes.map((n, i) => (ys[i] ? [X(n), Y(ys[i])] : null)).filter(Boolean);
-      el('polyline', { points: pts.map((p) => p.join(',')).join(' '), fill: 'none', stroke: col(lang), 'stroke-width': k === 'py-numpy' || k === 'cpp-eigen-dyn' || k === 'rs-nalgebra-dyn' || k === 'jl-blas' ? 3 : 2, 'stroke-dasharray': k === 'py-numba' || k === 'cpp-plain' || k === 'jl-plain' || k === 'rs-plain' ? '6 4' : '' }, svg);
+    const nth = {}; // position among the series of one language: the first is its plain loops (dashed), the second a library (thick)
+    for (const { lang, name, ns: ys } of series) {
+      const k = (nth[lang] = (nth[lang] ?? -1) + 1), pts = sizes.map((n, i) => (ys[i] ? [X(n), Y(ys[i])] : null)).filter(Boolean);
+      el('polyline', { points: pts.map((p) => p.join(',')).join(' '), fill: 'none', stroke: col(lang), 'stroke-width': k === 1 ? 3 : 2, 'stroke-dasharray': k === 0 ? '6 4' : '' }, svg);
       pts.forEach((p) => el('circle', { cx: p[0], cy: p[1], r: 2.8, fill: col(lang) }, svg));
-      const lp = pts[pts.length - 1]; ends.push({ y: lp[1], x: lp[0], lab, c: col(lang) });
+      const lp = pts[pts.length - 1]; ends.push({ y: lp[1], x: lp[0], lab: name, c: col(lang) });
     }
     ends.sort((p, q) => p.y - q.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < sf + 2) ends[i].y = ends[i - 1].y + sf + 2;
     for (const e of ends) text(svg, e.x + 6, e.y + 4, e.lab, { fill: e.c, 'font-weight': 600, 'font-size': sf });
@@ -148,18 +136,16 @@
   }
 
   // ---------- OS jitter ----------
-  const LOOPS = [['cpp_idle', 'C++, idle'], ['py_idle', 'Python, idle'], ['cpp_load', 'C++, CPU loaded'], ['py_load', 'Python, CPU loaded'], ['cpp_fifo_load', 'C++, SCHED_FIFO, loaded']];
   function loops() {
     const svg = $('loopSvg'); clear(svg); const L = S.D.loops;
-    const LS0 = LOOPS.filter(([k]) => L[k]); const w = W(svg), narrow = w < 600, labW = narrow ? 0 : 190, rowH = narrow ? 70 : 58, h = Math.max(1, LS0.length) * rowH + 40;
+    const LS = Object.entries(L); const w = W(svg), narrow = w < 600, labW = narrow ? 0 : 190, rowH = narrow ? 70 : 58, h = Math.max(1, LS.length) * rowH + 40;
     svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.setAttribute('height', h);
     const a = 1e3, b = 1e8, x0 = labW + 8, x1 = w - (narrow ? 8 : 120), X = (v) => logMap(Math.max(a, Math.min(b, v)), a, b, x0, x1), per = S.D.edges.per_decade, edge = (k) => 10 ** (k / per);
     for (const d of decades(a, b)) { el('line', { x1: X(d), x2: X(d), y1: 6, y2: h - 30, stroke: C.line }, svg); text(svg, X(d), h - 12, tickLab(d), { 'text-anchor': 'middle' }); }
     el('line', { x1: X(1e6), x2: X(1e6), y1: 0, y2: h - 30, stroke: C.red, 'stroke-dasharray': '5 4', 'stroke-width': 1.5 }, svg);
     text(svg, X(1e6) + 4, 12, 'one whole 1 kHz period', { fill: C.red, 'font-weight': 600 });
-    const LS = LOOPS.filter(([k]) => L[k]);
-    LS.forEach(([k, lab], i) => {
-      const r = L[k], yb = 18 + (i + 1) * rowH - (narrow ? 14 : 8), ht = rowH - (narrow ? 30 : 18), c = k.startsWith('py') ? C.teal : C.blue;
+    LS.forEach(([k, r], i) => {
+      const yb = 18 + (i + 1) * rowH - (narrow ? 14 : 8), ht = rowH - (narrow ? 30 : 18), c = col(r.lang), lab = r.name;
       const g = el('g', { style: 'cursor:pointer' }, svg);
       if (k === S.loop) el('rect', { x: 0, y: yb - rowH + (narrow ? 14 : 8), width: w, height: rowH, fill: alpha(C.ink, 0.05), rx: 6 }, g);
       const mx = Math.max(...r.h); const pts = [[X(edge(r.hlo)), yb]];
@@ -183,11 +169,11 @@
     const w = W(svg), h = 190; svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.setAttribute('height', h);
     const a = 1, b = 1e5, x0 = 56, x1 = w - 10, base = h - 26, Y = (us) => logMap(Math.max(a, Math.min(b, us)), a, b, base, 8), X = (i) => x0 + (i / (r.trace.length - 1)) * (x1 - x0);
     for (const d of [1, 10, 100, 1e3, 1e4, 1e5]) { el('line', { x1: x0, x2: x1, y1: Y(d), y2: Y(d), stroke: d === 1e3 ? C.red : C.line, 'stroke-dasharray': d === 1e3 ? '5 4' : '' }, svg); text(svg, x0 - 6, Y(d) + 4, tickLab(d * 1e3), { 'text-anchor': 'end' }); }
-    const c = S.loop.startsWith('py') ? C.teal : C.blue;
+    const c = col(r.lang);
     let path = ''; r.trace.forEach((v, i) => { path += `M${X(i).toFixed(1)},${Y(v).toFixed(1)}h1.6`; });
     el('path', { d: path, stroke: c, 'stroke-width': 2.2, 'stroke-linecap': 'round' }, svg);
     r.trace.forEach((v, i) => { if (v > 1000) el('circle', { cx: X(i), cy: Y(v), r: 3.5, fill: C.red }, svg); });
-    text(svg, x0, h - 6, '0 s'); text(svg, x1, h - 6, '3 s · ' + LOOPS.find((x) => x[0] === S.loop)[1], { 'text-anchor': 'end', fill: C.ink });
+    text(svg, x0, h - 6, '0 s'); text(svg, x1, h - 6, '3 s · ' + r.name, { 'text-anchor': 'end', fill: C.ink });
   }
 
   // ---------- MPC iteration tail, simulated live ----------

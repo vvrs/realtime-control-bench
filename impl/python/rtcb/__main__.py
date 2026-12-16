@@ -24,7 +24,7 @@ def main(argv=None):
     out = sys.stdout if a.out == "-" else open(a.out, "a" if a.mode == "bench" else "w")
     if a.mode == "list":
         for r in sel:
-            print(f"{r.impl:14s} {r.algo:7s} {r.lib}")
+            print(f"{r.impl:14s} {r.algo}")
         return
     if a.mode == "check":
         for r in sel:
@@ -46,7 +46,7 @@ def main(argv=None):
         except ImportError as e:
             print(f"skip {r.impl}/{r.algo}: {e}", file=sys.stderr); continue
         kw = {} if a.quick else r.kw
-        bench(out, r.impl, "Python", r.lib, r.algo, fn, budget, batch=r.batch, scale=1.0 if a.quick else r.scale, **kw)
+        bench(out, r.impl, "Python", r.algo, fn, budget, batch=r.batch, scale=1.0 if a.quick else r.scale, **kw)
 
 
 if __name__ == "__main__":

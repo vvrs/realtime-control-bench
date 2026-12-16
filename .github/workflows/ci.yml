@@ -46,7 +46,7 @@ jobs:
       - name: Validate every implementation against the reference
         run: |
           set -o pipefail
-          make check 2>&1 | tee build-check.log
+          make check REQUIRE=all 2>&1 | tee build-check.log
           { echo '### Correctness check'; echo; echo '```'; sed -n '/^language /,$p' build-check.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Quick timing run (smoke test, not a measurement)
@@ -73,4 +73,4 @@ jobs:
         run: |
           make build-cpp CXX=g++-12
           build/cpp/rtcb_cpp check --out cpp.jsonl
-          /usr/bin/python3 tools/validate.py cpp.jsonl
+          /usr/bin/python3 tools/validate.py --require C++ cpp.jsonl
