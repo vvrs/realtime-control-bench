@@ -1,0 +1,67 @@
+{
+ "label": "GitHub Actions ubuntu-24.04 runner, 4 vCPUs (all five languages)",
+ "date": "2026-12-16",
+ "cpu": "AMD EPYC 9V74 80-Core Processor",
+ "logical_cpus": 4,
+ "os": "Linux 7.0.0-1020-azure",
+ "kernel_preempt": "#21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026",
+ "github_actions": true,
+ "runner": "GitHub Actions 1000000093",
+ "commit": "c5f0731",
+ "protocol": {
+  "seconds": 2.5,
+  "min_samples": 30,
+  "max_samples": 5000,
+  "cold_calls": 200,
+  "cold_seconds": 1.0
+ },
+ "languages": {
+  "Python": {
+   "compiler": "CPython 3.12.16",
+   "flags": "",
+   "threads": 4,
+   "libraries": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "numba": "0.68.1",
+    "osqp": "1.1.3",
+    "clarabel": "0.11.1",
+    "cvxpy": "1.9.4"
+   }
+  },
+  "JavaScript": {
+   "compiler": "Node v22.23.5",
+   "flags": "",
+   "threads": 1,
+   "libraries": {
+    "V8": "12.4.254.21-node.57"
+   }
+  },
+  "Julia": {
+   "compiler": "Julia 1.11.9",
+   "flags": "-O2 -C native",
+   "threads": 4,
+   "libraries": {
+    "StaticArrays": "1.9.26",
+    "BLAS": "libopenblas64_.so"
+   }
+  },
+  "C++": {
+   "compiler": "GCC 13.3.0",
+   "flags": "-O3 -DNDEBUG -std=gnu++23 -O3 -Wall -march=native -fopenmp",
+   "threads": 4,
+   "libraries": {
+    "Eigen": "3.4.0"
+   }
+  },
+  "Rust": {
+   "compiler": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+   "flags": "-C opt-level=3 -C target-cpu=native",
+   "threads": 4,
+   "libraries": {
+    "nalgebra": "0.35.0",
+    "rayon": "1.12.0"
+   }
+  }
+ }
+}

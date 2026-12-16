@@ -23,5 +23,18 @@
    "Rust"
   ],
   "default": false
+ },
+ {
+  "id": "gha-ubuntu-24.04-2026-12-16",
+  "label": "GitHub Actions ubuntu-24.04 runner, 4 vCPUs (all five languages)",
+  "date": "2026-12-16",
+  "languages": [
+   "C++",
+   "JavaScript",
+   "Julia",
+   "Python",
+   "Rust"
+  ],
+  "default": false
  }
 ]
