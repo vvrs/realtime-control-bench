@@ -3,7 +3,7 @@ name: Deploy site
 on:
   push:
     branches: [main]
-    paths: ["site/**", "results/**", "tools/aggregate.py", ".github/workflows/pages.yml"]
+    paths: ["site/**", "results/**", "spec/algorithms.yaml", "tools/aggregate.py", "tools/catalogue.py", ".github/workflows/pages.yml"]
   workflow_run:
     workflows: [Benchmark]
     types: [completed]

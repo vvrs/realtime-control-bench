@@ -1,44 +1,47 @@
-# julia --project=impl/julia -t auto impl/julia/bench.jl {bench,check,list} [--quick] [--algos a,b] [--impls x,y] [--out FILE]
+# julia --project=impl/julia -t auto impl/julia/bench.jl {bench,check,list,info} [--quick] [--algos a,b] [--impls x,y] [--out FILE]
 include(joinpath(@__DIR__, "..", "..", "generated", "params.jl"))
 include(joinpath(@__DIR__, "src", "harness.jl"))
 include(joinpath(@__DIR__, "src", "algorithms.jl"))
 
 struct Entry
-    impl::String; lib::String; algo::String
-    make::Function      # returns the timed zero-argument closure
-    check::Function     # returns the values compared with generated/reference.json
-    batch::Int; scale::Float64; nmax::Int
+    impl::String; algo::String
+    make::Function      # make(noise) returns a control update: a zero-argument closure that returns its full output
+    batch::Int
 end
-Entry(impl, lib, algo, make, check; batch=1, scale=1.0, nmax=0) = Entry(impl, lib, algo, make, check, batch, scale, nmax)
+Entry(impl, algo, make; batch=1) = Entry(impl, algo, make, batch)
 
 function registry()
     R = Entry[]
-    push!(R, Entry("jl-plain", "plain loops", "pid",
-        () -> (p = PID(); k = Ref(0); () -> (k[] = (k[] + 1) & 1023; SINK[] = step!(p, 1.0, ymeas(k[])))),
-        () -> (p = PID(); u = 0.0; s = 0.0; for k in 1:1000; u = step!(p, 1.0, ymeas(k)); s += u; end; [u, s]); batch=1000))
-    push!(R, Entry("jl-plain", "plain loops", "lqr",
-        () -> (x = copy(X12); u = zeros(LQR_M); () -> (SINK[] = lqr_plain!(u, x)[1])),
-        () -> lqr_plain!(zeros(LQR_M), copy(X12)); batch=1000))
-    push!(R, Entry("jl-static", "StaticArrays", "lqr",
-        () -> (xr = Ref(SVector{LQR_N}(X12)); () -> (SINK[] = lqr_static(xr[])[1])),
-        () -> collect(lqr_static(SVector{LQR_N}(X12))); batch=1000))
-    for N in (10, 20, 40)
+    push!(R, Entry("jl-plain", "pid", _ -> pid_update(); batch=1000))
+    push!(R, Entry("jl-plain", "lqr", _ -> (x = copy(X12); u = zeros(LQR_M); () -> lqr_plain!(u, x)); batch=1000))
+    push!(R, Entry("jl-static", "lqr", _ -> (x = Ref(SVector{LQR_N}(X12)); () -> lqr_static(x[])); batch=1000))
+    for N in sort!(collect(keys(MPC)))
         a = "mpc$N"
-        push!(R, Entry("jl-plain", "plain loops", a, () -> (w = MpcPlain(N); () -> (SINK[] = solve!(w)[1])), () -> copy(solve!(MpcPlain(N)))))
-        push!(R, Entry("jl-blas", "LinearAlgebra (BLAS)", a, () -> (w = MpcBlas(N); () -> (SINK[] = solve!(w)[1])), () -> copy(solve!(MpcBlas(N)))))
-        if N <= 20
-            push!(R, Entry("jl-static", "StaticArrays", a, () -> (f = mpc_static(Val(N)); () -> (SINK[] = f()[1])), () -> collect(mpc_static(Val(N))())))
-        end
+        push!(R, Entry("jl-plain", a, _ -> (w = MpcPlain(N); () -> solve!(w))))
+        push!(R, Entry("jl-blas", a, _ -> (w = MpcBlas(N); () -> solve!(w))))
+        N <= 20 && push!(R, Entry("jl-static", a, _ -> mpc_static(Val(N))))
     end
-    nominal = () -> [rollout(zeros(MPPI_N), zeros(MPPI_N, 1), 1)]
-    push!(R, Entry("jl-plain", "plain loops", "mppi", () -> (m = Mppi(false); () -> (SINK[] = solve!(m))), nominal; scale=1.2, nmax=2000))
-    push!(R, Entry("jl-threads", "Threads, all threads", "mppi", () -> (m = Mppi(true); () -> (SINK[] = solve!(m))), nominal; scale=1.2, nmax=2000))
+    push!(R, Entry("jl-plain", "mppi", noise -> (m = Mppi(noise, false); () -> solve!(m))))
+    push!(R, Entry("jl-threads", "mppi", noise -> (m = Mppi(noise, true); () -> solve!(m))))
+    for (n, batch) in MV
+        push!(R, Entry("jl-plain", "mv$n", _ -> (w = MvPlain(n); () -> solve!(w)); batch=batch))
+        push!(R, Entry("jl-blas", "mv$n", _ -> (w = MvBlas(n); () -> solve!(w)); batch=batch))
+    end
     return R
 end
 
+# What this process runs on, for the result set's machine.json.
+function info()
+    o = Base.JLOptions()
+    blas = join((basename(l.libname) for l in LinearAlgebra.BLAS.get_config().loaded_libs), " ")
+    print("{\"compiler\":\"Julia $VERSION\",\"flags\":\"-O$(o.opt_level) -C $(unsafe_string(o.cpu_target))\",\"threads\":$(Threads.nthreads()),",
+          "\"libraries\":{\"StaticArrays\":\"$(pkgversion(StaticArrays))\",\"BLAS\":\"$blas\"}}\n")
+end
+
 function main(args)
-    isempty(args) && (println(stderr, "usage: bench.jl {bench,check,list} [--quick] [--algos a,b] [--impls x,y] [--out FILE]"); exit(2))
+    isempty(args) && (println(stderr, "usage: bench.jl {bench,check,list,info} [--quick] [--algos a,b] [--impls x,y] [--out FILE]"); exit(2))
     mode = args[1]; quick = "--quick" in args
+    mode == "info" && return info()
     opt(k) = (i = findfirst(==(k), args); i === nothing ? nothing : args[i + 1])
     algos = opt("--algos") === nothing ? nothing : split(opt("--algos"), ",")
     impls = opt("--impls") === nothing ? nothing : split(opt("--impls"), ",")
@@ -49,13 +52,13 @@ function main(args)
         (algos !== nothing && !(e.algo in algos)) && continue
         (impls !== nothing && !(e.impl in impls)) && continue
         if mode == "list"
-            println(rpad(e.impl, 14), " ", rpad(e.algo, 7), " ", e.lib)
+            println(rpad(e.impl, 14), " ", e.algo)
         elseif mode == "check"
-            check(io, e.impl, e.algo, e.check())
+            check(io, e.impl, e.algo, e.make(:fixed), CHECK_CALLS[e.algo])
         elseif mode == "bench"
-            f = e.make()
+            f = e.make(:random)
             t = time_ns(); Base.invokelatest(f); first = Float64(time_ns() - t)   # includes compiling f
-            bench(io, e.impl, e.lib, e.algo, f, b; batch=e.batch, scale=quick ? 1.0 : e.scale, nmax=quick ? 0 : e.nmax, first_ns=first)
+            bench(io, e.impl, e.algo, f, b, e.batch, first)
         else
             error("unknown mode $mode")
         end

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(rtcb_cpp LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 23)  # oldest supported compiler: GCC 12, which CI builds with
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
@@ -20,7 +20,7 @@ if(NOT TARGET Eigen3::Eigen)
   FetchContent_MakeAvailable(eigen)
 endif()
 
-add_executable(rtcb_cpp src/main.cpp)
+add_executable(rtcb_cpp src/main.cpp src/matvec.cpp src/info.cpp)
 target_include_directories(rtcb_cpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../generated src)
 target_link_libraries(rtcb_cpp PRIVATE Eigen3::Eigen)
 target_compile_options(rtcb_cpp PRIVATE -O3 -Wall)
@@ -33,3 +33,13 @@ if(RTCB_OPENMP)
     target_link_libraries(rtcb_cpp PRIVATE OpenMP::OpenMP_CXX)
   endif()
 endif()
+
+# The flags this target is really compiled with, for `rtcb_cpp info`.
+string(TOUPPER "${CMAKE_BUILD_TYPE}" config)
+get_target_property(options rtcb_cpp COMPILE_OPTIONS)
+if(OpenMP_CXX_FOUND)
+  list(APPEND options ${OpenMP_CXX_FLAGS})
+endif()
+list(JOIN options " " options)
+string(STRIP "${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${config}} ${CMAKE_CXX23_EXTENSION_COMPILE_OPTION} ${options}" flags)
+set_source_files_properties(src/info.cpp PROPERTIES COMPILE_DEFINITIONS "RTCB_FLAGS=\"${flags}\"")

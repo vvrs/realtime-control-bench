@@ -13,6 +13,6 @@ int main(int argc,char**argv){
   for(int i=0;i<n;i++){ next.tv_nsec+=period; if(next.tv_nsec>=1000000000){next.tv_nsec-=1000000000;next.tv_sec++;}
     clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&next,nullptr); timespec now; clock_gettime(CLOCK_MONOTONIC,&now);
     late[i]=(now.tv_sec-next.tv_sec)*1000000000L+(now.tv_nsec-next.tv_nsec);
-    volatile double s=0; for(int k=0;k<2000;k++) s+=k*0.5; }
+    volatile double s=0; for(int k=0;k<2000;k++) s=s+k*0.5; }
   printf("["); for(int i=0;i<n;i++) printf(i?",%ld":"%ld",late[i]); printf("]\n");
 }

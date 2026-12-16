@@ -1,4 +1,5 @@
 # Julia implementations: plain loops, LinearAlgebra (BLAS), StaticArrays, and threads.
+# A control update is a zero-argument closure that returns its full output.
 using LinearAlgebra, Random, StaticArrays
 
 # ------------------------------------------------------------------ PID
@@ -16,6 +17,11 @@ PID() = PID(0.0, 0.0, 0.0)
     return clamp(PID_KP * e + PID_KI * p.i + PID_KD * p.df, -PID_UMAX, PID_UMAX)
 end
 ymeas(k::Int) = @inbounds YMEAS[(k & 1023) + 1]   # 0-based index like the other languages
+
+function pid_update()
+    p = PID(); k = Ref(0)
+    return () -> (k[] = (k[] + 1) & 1023; step!(p, 1.0, ymeas(k[])))
+end
 
 # ------------------------------------------------------------------ LQR (u = -K x), K stored row-major
 function lqr_plain!(u::Vector{Float64}, x::Vector{Float64})
@@ -117,32 +123,52 @@ end
     return c
 end
 
+# MPPI's perturbations, chosen before timing starts: random for `bench`, fixed for `check`.
+struct RandomNoise
+    rngs::Vector{Xoshiro}                                   # one per thread
+end
+struct FixedNoise end
+const NoiseSource = Union{RandomNoise,FixedNoise}
+
+@inline function fill_noise!(n::RandomNoise, E::Matrix{Float64}, c::Int, k::Int)
+    rng = n.rngs[c]
+    @inbounds for t in 1:MPPI_N
+        E[t, k] = randn(rng) * MPPI_SIGMA
+    end
+end
+@inline function fill_noise!(::FixedNoise, E::Matrix{Float64}, c::Int, k::Int)
+    for t in 1:MPPI_N
+        E[t, k] = MPPI_SIGMA * NORMALS[((k - 1) * MPPI_N + t - 1) % length(NORMALS) + 1]
+    end
+end
+
 struct Mppi
     Un::Vector{Float64}; E::Matrix{Float64}; S::Vector{Float64}; w::Vector{Float64}
-    rngs::Vector{Xoshiro}; threaded::Bool
+    noise::NoiseSource; chunks::Int                         # rollouts are split into this many chunks, one per thread
 end
-Mppi(threaded::Bool) = Mppi(zeros(MPPI_N), zeros(MPPI_N, MPPI_K), zeros(MPPI_K), zeros(MPPI_K),
-                            [Xoshiro(i) for i in 1:(threaded ? Threads.nthreads() : 1)], threaded)
+function Mppi(noise::Symbol, threaded::Bool)
+    chunks = threaded ? Threads.nthreads() : 1
+    source = noise === :fixed ? FixedNoise() : RandomNoise([Xoshiro(i) for i in 1:chunks])
+    return Mppi(zeros(MPPI_N), zeros(MPPI_N, MPPI_K), zeros(MPPI_K), zeros(MPPI_K), source, chunks)
+end
 
-function roll_range!(m::Mppi, rng::Xoshiro, ks::UnitRange{Int})
-    E, S, Un = m.E, m.S, m.Un
+function roll_range!(m::Mppi, c::Int, ks::UnitRange{Int})
+    E, S, Un, noise = m.E, m.S, m.Un, m.noise
     @inbounds for k in ks
-        for t in 1:MPPI_N
-            E[t, k] = randn(rng) * MPPI_SIGMA
-        end
+        fill_noise!(noise, E, c, k)
         S[k] = rollout(Un, E, k)
     end
     return nothing
 end
 
 function solve!(m::Mppi)
-    if m.threaded
-        nc = length(m.rngs)
+    nc = m.chunks
+    if nc > 1
         Threads.@threads :static for c in 1:nc
-            roll_range!(m, m.rngs[c], (div((c - 1) * MPPI_K, nc) + 1):div(c * MPPI_K, nc))
+            roll_range!(m, c, (div((c - 1) * MPPI_K, nc) + 1):div(c * MPPI_K, nc))
         end
     else
-        roll_range!(m, m.rngs[1], 1:MPPI_K)
+        roll_range!(m, 1, 1:MPPI_K)
     end
     S, w, E, Un = m.S, m.w, m.E, m.Un
     smin = minimum(S); ws = 0.0
@@ -154,7 +180,32 @@ function solve!(m::Mppi)
         for k in 1:MPPI_K
             a += w[k] * E[t, k]
         end
-        Un[t] += a / ws
+        Un[t] = clamp(Un[t] + a / ws, -UMAX, UMAX)
     end
-    return Un[1]
+    return Un
 end
+
+# ------------------------------------------------------------------ matrix-vector product y = A x
+mv_matrix(n::Int) = [NORMALS[(i - 1) % length(NORMALS) + 1] for i in 1:n * n]   # row-major
+
+struct MvPlain
+    n::Int; A::Vector{Float64}; x::Vector{Float64}; y::Vector{Float64}
+end
+MvPlain(n::Int) = MvPlain(n, mv_matrix(n), NORMALS[1:n], zeros(n))
+function solve!(w::MvPlain)
+    n, A, x, y = w.n, w.A, w.x, w.y
+    @inbounds for i in 1:n
+        a = 0.0; o = (i - 1) * n
+        for j in 1:n
+            a += A[o + j] * x[j]
+        end
+        y[i] = a
+    end
+    return y
+end
+
+struct MvBlas
+    A::Matrix{Float64}; x::Vector{Float64}; y::Vector{Float64}
+end
+MvBlas(n::Int) = MvBlas(rowmajor(mv_matrix(n), n, n), NORMALS[1:n], zeros(n))
+solve!(w::MvBlas) = mul!(w.y, w.A, w.x)

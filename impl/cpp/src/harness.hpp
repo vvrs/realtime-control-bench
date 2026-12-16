@@ -1,44 +1,46 @@
-// Timing harness for the C++ implementations. Same protocol as impl/python/rtcb/harness.py:
+// Timing harness for the C++ implementations, following the protocol in spec/algorithms.yaml:
 // first calls timed one by one ("cold"), then steady-state samples; sub-microsecond work is timed in batches.
 #pragma once
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <functional>
+#include <memory>
+#include <span>
 #include <string>
 #include <vector>
+#include "params.h"
 
 namespace rtcb {
 
 template <class T> inline void escape(T* p) { asm volatile("" : : "g"(p) : "memory"); }  // keep the optimizer honest
 
-struct Budget {
-  double seconds = 2.5; int nmax = 5000, nmin = 8, ncold = 40;
-  static Budget quick() { return {0.05, 50, 3, 3}; }
-};
+using Output = std::span<const double>;         // the full output of one control update
+using ControlUpdate = std::function<Output()>;  // what `bench` times and `check` validates
+enum class Noise { random, fixed };             // MPPI's noise source: random for `bench`, fixed for `check`
+
+// A control update that owns an S built from `args`.
+template <class S, class... Args> ControlUpdate update_of(Args... args) {
+  return [s = std::make_shared<S>(args...)] { return s->update(); };
+}
 
 using clk = std::chrono::steady_clock;
 
-inline void bench(FILE* out, const std::string& impl, const std::string& lib, const std::string& algo,
-                  const std::function<void()>& fn, const Budget& b, int batch = 1, double scale = 1.0, int nmax = 0) {
-  const double secs = b.seconds * scale;
-  std::vector<double> cold, s; double acc = 0;
-  for (int i = 0; i < b.ncold; i++) {
-    auto t = clk::now(); fn(); double d = std::chrono::duration<double, std::nano>(clk::now() - t).count();
-    cold.push_back(d); acc += d; if (acc > secs * 0.4e9) break;
+inline void bench(FILE* out, const std::string& impl, const std::string& algo,
+                  const ControlUpdate& update, const params::Budget& b, int batch) {
+  const auto timed = [&update](int calls) {  // ns for `calls` updates; the whole output of each counts as used
+    const auto t = clk::now();
+    for (int k = 0; k < calls; k++) escape(update().data());
+    return std::chrono::duration<double, std::nano>(clk::now() - t).count();
+  };
+  std::vector<double> cold, s; s.reserve(b.max_samples);
+  for (double spent = 0; (int)cold.size() < b.cold_calls && spent < b.cold_seconds * 1e9; spent += cold.back()) cold.push_back(timed(1));
+  for (double spent = 0; (int)s.size() < b.max_samples && ((int)s.size() < b.min_samples || spent < b.seconds * 1e9);) {
+    const double d = timed(batch);
+    spent += d; s.push_back(d / batch);
   }
-  std::vector<double> tail(cold.end() - std::min<size_t>(10, cold.size()), cold.end());
-  std::nth_element(tail.begin(), tail.begin() + tail.size() / 2, tail.end());
-  const double est = std::max(1.0, tail[tail.size() / 2]);
-  const int cap = nmax ? std::min(nmax, b.nmax) : b.nmax;
-  const int n = (int)std::min<double>(cap, std::max<double>(b.nmin, secs * 1e9 / (est * batch)));
-  s.reserve(n);
-  for (int i = 0; i < n; i++) {
-    auto t = clk::now();
-    for (int k = 0; k < batch; k++) fn();
-    s.push_back(std::chrono::duration<double, std::nano>(clk::now() - t).count() / batch);
-  }
-  std::fprintf(out, "{\"impl\":\"%s\",\"lang\":\"C++\",\"lib\":\"%s\",\"algo\":\"%s\",\"batch\":%d,\"ns\":[", impl.c_str(), lib.c_str(), algo.c_str(), batch);
+  const int n = (int)s.size();
+  std::fprintf(out, "{\"impl\":\"%s\",\"lang\":\"C++\",\"algo\":\"%s\",\"batch\":%d,\"ns\":[", impl.c_str(), algo.c_str(), batch);
   for (int i = 0; i < n; i++) std::fprintf(out, i ? ",%.1f" : "%.1f", s[i]);
   std::fprintf(out, "],\"cold\":[");
   for (size_t i = 0; i < cold.size(); i++) std::fprintf(out, i ? ",%.1f" : "%.1f", cold[i]);
@@ -49,9 +51,15 @@ inline void bench(FILE* out, const std::string& impl, const std::string& lib, co
   std::fflush(stdout);
 }
 
-inline void check(FILE* out, const std::string& impl, const std::string& algo, const std::vector<double>& v) {
+// Runs the control update `bench` times, `calls` times in a row, and records the full output of every call.
+inline void check(FILE* out, const std::string& impl, const std::string& algo, const ControlUpdate& update, int calls) {
   std::fprintf(out, "{\"impl\":\"%s\",\"lang\":\"C++\",\"algo\":\"%s\",\"value\":[", impl.c_str(), algo.c_str());
-  for (size_t i = 0; i < v.size(); i++) std::fprintf(out, i ? ",%.17g" : "%.17g", v[i]);
+  for (int c = 0; c < calls; c++) {
+    const Output o = update();
+    std::fprintf(out, c ? ",[" : "[");
+    for (std::size_t i = 0; i < o.size(); i++) std::fprintf(out, i ? ",%.17g" : "%.17g", o[i]);
+    std::fprintf(out, "]");
+  }
   std::fprintf(out, "]}\n");
 }
 

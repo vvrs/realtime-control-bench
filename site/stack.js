@@ -30,7 +30,7 @@
       const g = (impl, algo) => D.runs.find((r) => r.impl === impl && r.algo === algo);
       const add = (row, r, lab) => { if (r) marks.push([row, r.p50 / 1e9, lab + ' ' + fmtT(r.p50)]); };
       add(0, g('cpp-plain', 'pid'), 'PID, C++'); add(1, g('py-pure', 'pid'), 'PID, Python'); add(3, g('cpp-eigen', 'lqr'), 'LQR 12×4, C++');
-      add(3, g('cpp-eigen', 'mpc20'), 'MPC N=20, C++'); add(3, g('py-numpy', 'mpc20'), 'MPC N=20, NumPy'); add(4, g('cpp-omp', 'mppi'), 'MPPI, C++ 2 threads');
+      add(3, g('cpp-eigen', 'mpc20'), 'MPC N=20, C++'); add(3, g('py-numpy', 'mpc20'), 'MPC N=20, NumPy'); add(4, g('cpp-omp', 'mppi'), 'MPPI, C++ OpenMP');
     }
     if (live.local) marks.push([4, live.local, 'local planner here ' + fmtS(live.local)]);
     if (live.astar) marks.push([6, live.astar, 'A* here ' + fmtS(live.astar)]);
