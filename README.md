@@ -26,19 +26,17 @@ Plus one experiment: **loop wake-up jitter** of a 1 kHz loop (idle, CPU-loaded, 
 
 ## Headline results
 
-Median time per call, fastest variant per language. Two result sets ship with the repository; the [site](https://vvrs.github.io/realtime-control-bench/#cost) lets you switch between them and see every variant, full distributions and first-call (JIT) costs.
+Median time per call, fastest variant per language. Two result sets are shown here; the [site](https://vvrs.github.io/realtime-control-bench/#cost) lets you switch between all of them and see every variant, full distributions and first-call (JIT) costs.
 
-**All five languages**, measured by the [Benchmark workflow](.github/workflows/benchmark.yml) on a GitHub Actions runner ([`gha-ubuntu-24.04-2026-12-15`](results/gha-ubuntu-24.04-2026-12-15/): Intel Xeon 6975P-C, 4 vCPUs):
+**All five languages**, measured by the [Benchmark workflow](.github/workflows/benchmark.yml) on a GitHub Actions runner ([`gha-ubuntu-24.04-2026-12-16`](results/gha-ubuntu-24.04-2026-12-16/): AMD EPYC 9V74, 4 vCPUs):
 
 | | PID | LQR 12×4 | MPC N=10 | MPC N=20 | MPC N=40 | MPPI 1024×30 |
 |---|---:|---:|---:|---:|---:|---:|
-| **Python** | 540 ns<br><sub>Numba</sub> | 278 ns<br><sub>Numba</sub> | 3.61 µs<br><sub>Numba</sub> | 62.1 µs<br><sub>Numba</sub> | 104 µs<br><sub>OSQP</sub> | 1.22 ms<br><sub>Numba</sub> |
-| **JavaScript** | 7.7 ns<br><sub>typed arrays</sub> | 40 ns<br><sub>typed arrays</sub> | 6.80 µs<br><sub>typed arrays</sub> | 202 µs<br><sub>typed arrays</sub> | 10.0 ms<br><sub>typed arrays</sub> | 1.47 ms<br><sub>typed arrays</sub> |
-| **Julia** | 3.8 ns<br><sub>plain loops</sub> | 5.5 ns<br><sub>StaticArrays</sub> | 1.47 µs<br><sub>StaticArrays</sub> | 14.0 µs<br><sub>StaticArrays</sub> | 785 µs<br><sub>BLAS</sub> | 265 µs<br><sub>4 threads</sub> |
-| **C++** | 3.2 ns<br><sub>plain</sub> | 4.8 ns<br><sub>Eigen</sub> | 1.88 µs<br><sub>plain</sub> | 22.9 µs<br><sub>Eigen</sub> | 486 µs<br><sub>Eigen</sub> | 349 µs<br><sub>OpenMP, 4 threads</sub> |
-| **Rust** | 2.9 ns<br><sub>plain</sub> | 5.8 ns<br><sub>nalgebra</sub> | 1.79 µs<br><sub>nalgebra</sub> | 31.3 µs<br><sub>nalgebra</sub> | 975 µs<br><sub>nalgebra</sub> | 362 µs<br><sub>rayon, 4 threads</sub> |
-
-In this run Rust was built for a generic x86-64 CPU by mistake, while C++ was built for this one, so most Rust times are too long, nalgebra's MPC most of all. The build is fixed; the next run will replace these numbers.
+| **Python** | 672 ns<br><sub>Numba</sub> | 298 ns<br><sub>Numba</sub> | 3.91 µs<br><sub>Numba</sub> | 73.5 µs<br><sub>Numba</sub> | 132 µs<br><sub>OSQP</sub> | 1.65 ms<br><sub>Numba</sub> |
+| **JavaScript** | 4.7 ns<br><sub>typed arrays</sub> | 33 ns<br><sub>typed arrays</sub> | 6.36 µs<br><sub>typed arrays</sub> | 203 µs<br><sub>typed arrays</sub> | 8.09 ms<br><sub>typed arrays</sub> | 1.81 ms<br><sub>typed arrays</sub> |
+| **Julia** | 4.7 ns<br><sub>plain loops</sub> | 7.3 ns<br><sub>StaticArrays</sub> | 1.58 µs<br><sub>StaticArrays</sub> | 16.7 µs<br><sub>StaticArrays</sub> | 1.09 ms<br><sub>BLAS</sub> | 308 µs<br><sub>4 threads</sub> |
+| **C++** | 4.1 ns<br><sub>plain</sub> | 3.8 ns<br><sub>plain</sub> | 2.20 µs<br><sub>plain</sub> | 26.3 µs<br><sub>Eigen</sub> | 578 µs<br><sub>Eigen</sub> | 421 µs<br><sub>OpenMP, 4 threads</sub> |
+| **Rust** | 4.1 ns<br><sub>plain</sub> | 3.8 ns<br><sub>nalgebra</sub> | 1.45 µs<br><sub>nalgebra</sub> | 16.6 µs<br><sub>nalgebra</sub> | 528 µs<br><sub>nalgebra</sub> | 415 µs<br><sub>rayon, 4 threads</sub> |
 
 **Reference run** on a smaller machine ([`xeon-2vcpu-2026-12-14`](results/xeon-2vcpu-2026-12-14/): Intel Xeon 2.3 GHz cloud VM, 2 vCPUs, stock Linux; no Julia, which could not be installed there):
 
@@ -53,8 +51,8 @@ Some findings that hold up across the data:
 
 - **Algorithm choice spans five orders of magnitude.** That's far more than language choice for any one algorithm.
 - **Small problems are pure overhead.** On the reference VM, NumPy runs a scalar PID 11× slower than plain Python, because each NumPy call costs ≈ 380 ns however small the array.
-- **Formulation beats language.** At N = 40 the dense condensed QP is badly conditioned (κ ≈ 5,000) and needs 4,800 iterations. OSQP on the sparse problem, called from Python, is about 5× faster than the hand-written dense solver in C++ on both machines.
-- **Compile-time specialization pays for small fixed sizes.** Julia's StaticArrays MPC is the fastest of any implementation at N = 10 and 20 on the runner, but every new size costs about 0.2 s of compilation on its first call. Numba's first MPPI call takes 0.7 s.
+- **Formulation beats language.** At N = 40 the dense condensed QP is badly conditioned (κ ≈ 5,000) and needs 4,800 iterations. OSQP on the sparse problem, called from Python, is 4 to 5× faster than the fastest dense solver in any language on both machines.
+- **Compile-time specialization pays for small fixed sizes.** On the runner, the two fastest MPC implementations at N = 10 and 20 are Rust's nalgebra and Julia's StaticArrays, both with sizes fixed at compile time, and at N = 20 they are within 1% of each other. Julia compiles while running, so every new size costs about 0.2 s on its first call. Numba's first MPPI call takes 0.8 s.
 - **Tails matter more than medians.** On the reference VM, 82 of 10,000 ticks of a 1 kHz C++ loop woke more than a full period late under CPU load, and `SCHED_FIFO` cut the p99 from 933 µs to 79 µs.
 
 The [explainer](https://vvrs.github.io/realtime-control-bench/) covers the control side too: delay as phase lag, a 1,400-robot stability map that matches the analytical delay margin, and a multi-rate navigation stack.
