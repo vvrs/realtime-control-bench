@@ -26,9 +26,7 @@ jobs:
         with:
           node-version: "22"
       - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: impl/rust
+      # No Rust build cache: target-cpu=native makes a build valid only on the CPU it was made on, and runners differ.
       - uses: julia-actions/setup-julia@v2
         with:
           version: "1.11"
