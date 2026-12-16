@@ -20,7 +20,12 @@ All notable changes to this project are documented here. The format follows [Kee
 - `machine.json` records the compiler, flags, threads and libraries that each runner reports about itself, instead of fixed text.
 - Timing records no longer have a `lib` field; the implementation's name is in the spec.
 
+### Added
+- GitHub Actions result set of 2026-12-16 (AMD EPYC 9V74, 4 vCPUs), the first with the changes above. It replaces the 2026-12-15 one in the README. The two ran on different CPUs, so a difference between them is not only due to the code.
+
 ### Fixed
+- The site deploys when GitHub is slow to list the uploaded files: it uploads and deploys in separate jobs and tries twice.
+- The page says NumPy is 30× faster than plain Python for MPPI, as measured in every result set, not 10×, and its jitter text fits machines with any number of cores.
 - Rust is built with `target-cpu=native`, as documented. `make` started cargo outside `impl/rust`, where it doesn't read that setting, so the GitHub Actions result set of 2026-12-15 has a generic build: on a Ryzen 9 7900X, nalgebra's MPC N=40 took 2.6 times as long with it.
 
 ## [0.1.0] - 2026-12-14

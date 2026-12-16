@@ -225,7 +225,7 @@ nav.toc a:hover{color:var(--ink);background:var(--soft)}
    <figure><h3>The first calls</h3><svg id="costWarm" aria-label="Warm-up trace"></svg><figcaption>Time of each of the first calls, in order, on a log scale. JIT compilers (Numba, V8) pay up front: Numba's first call includes compiling the function.</figcaption></figure>
   </div>
   <h3 style="margin-top:36px">Overhead vs. work: one matrix-vector product, every size</h3>
-  <p>Why is NumPy slower than plain Python for PID, yet 10× faster for MPPI? Every call has a fixed overhead, and the work then grows with the problem. Here is a single <span class="tex" data-tex="y=Ax"></span> from 2×2 to 512×512.</p>
+  <p>Why is NumPy slower than plain Python for PID, yet 30× faster for MPPI? Every call has a fixed overhead, and the work then grows with the problem. Here is a single <span class="tex" data-tex="y=Ax"></span> from 2×2 to 512×512.</p>
   <svg id="sweepSvg" aria-label="Matrix-vector time vs size"></svg>
   <p class="callout" id="sweepNote"></p>
  </div>
@@ -238,7 +238,7 @@ nav.toc a:hover{color:var(--ink);background:var(--soft)}
 <section class="band" id="tails">
  <div class="wrap">
   <h2>Plan for the slowest tick, not the average one</h2>
-  <p>A controller with a 20 µs median that once in a thousand ticks takes 4 ms is a controller with a 4 ms latency, because that is the tick in which the robot falls. Two sources of tail latency are measured here. The first is the operating system: a 1 kHz loop that sleeps until an absolute deadline, timed on how late it wakes. Each row ran 10,000 ticks on this 2-core cloud VM (a stock Linux kernel, not a real-time one), idle and then with two CPU-hogging processes competing.</p>
+  <p>A controller with a 20 µs median that once in a thousand ticks takes 4 ms is a controller with a 4 ms latency, because that is the tick in which the robot falls. Two sources of tail latency are measured here. The first is the operating system: a 1 kHz loop that sleeps until an absolute deadline, timed on how late it wakes. Each row ran 10,000 ticks on the selected machine (a stock Linux kernel, not a real-time one), idle and then with one CPU-hogging process per core competing.</p>
   <svg id="loopSvg" aria-label="Wake-up lateness distributions"></svg>
   <p class="sm mut">Curves: share of ticks at each lateness (log scale). Markers: median, 99th percentile, worst. <span id="loopNote"></span></p>
   <svg id="traceSvg" aria-label="Lateness over time"></svg>
@@ -347,7 +347,7 @@ nav.toc a:hover{color:var(--ink);background:var(--soft)}
    <li><b>Count latency twice: T/2 + c.</b><p>Compute time and the hold add up. A 100 Hz loop that computes for 5 ms already carries 10 ms of effective delay.</p></li>
    <li><b>Budget for the 99.9th percentile.</b><p>The OS adds millisecond spikes on a stock kernel, and a warm-started solver can need hundreds of times more iterations on exactly the ticks where something happened.</p></li>
    <li><b>Small problems are all overhead.</b><p>For a PID or a 4×12 gain, an interpreter or a NumPy call costs 50–500× the arithmetic. Move small, fast loops into compiled code; keep NumPy for big batched work.</p></li>
-   <li><b>Formulation beats language.</b><p>At N = 40 the sparse QP solved by OSQP, called from Python, beats a hand-written dense solver in C++ by 5×. Pick the right algorithm before reaching for a faster language.</p></li>
+   <li><b>Formulation beats language.</b><p>At N = 40 the sparse QP solved by OSQP, called from Python, beats the fastest dense solver in any language by 4 to 5×. Pick the right algorithm before reaching for a faster language.</p></li>
    <li><b>Never block a fast loop on a slow one.</b><p>Run planners on their own threads and hand results down. A replan on the control thread freezes the robot for as long as it runs.</p></li>
    <li><b>Pay JIT and allocation costs before you move.</b><p>Numba's first call took up to 0.75 s on the reference machine. Warm up compiled paths at start-up, preallocate, and keep the hot loop free of allocation.</p></li>
    <li><b>Sampling methods buy time with cores.</b><p>MPPI's rollouts are independent: two threads cut its time by 38–44% in C++ and Rust on the reference machine, and GPUs run tens of thousands of samples per tick. Its cost scales with samples × horizon, so the rate you pick sets the budget.</p></li>
