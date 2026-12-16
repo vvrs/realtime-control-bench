@@ -1,7 +1,8 @@
-//! Timing harness, same protocol as the other languages (see docs/methodology.md).
+//! Timing harness, following the protocol in spec/algorithms.yaml.
 use std::hint::black_box;
 use std::io::Write;
 use std::time::Instant;
+use crate::params::Budget;
 
 /// One control update: what `bench` times and `check` validates.
 pub trait ControlUpdate {
@@ -13,35 +14,19 @@ pub trait ControlUpdate {
 #[derive(Clone, Copy)]
 pub enum NoiseKind { Random, Fixed }
 
-#[derive(Clone, Copy)]
-pub struct Budget { pub seconds: f64, pub nmax: usize, pub nmin: usize, pub ncold: usize }
-impl Budget {
-    pub fn full() -> Self { Self { seconds: 2.5, nmax: 5000, nmin: 8, ncold: 40 } }
-    pub fn quick() -> Self { Self { seconds: 0.05, nmax: 50, nmin: 3, ncold: 3 } }
-}
-
 fn js(v: &[f64]) -> String { v.iter().map(|x| format!("{:.1}", x)).collect::<Vec<_>>().join(",") }
 
-#[allow(clippy::too_many_arguments)]
-pub fn bench(out: &mut dyn Write, imp: &str, algo: &str, c: &mut dyn ControlUpdate, b: Budget, batch: usize, scale: f64, nmax: usize) {
-    let secs = b.seconds * scale;
-    let mut f = || { black_box(c.update()); };
-    let mut cold = Vec::new(); let mut acc = 0.0;
-    for _ in 0..b.ncold {
-        let t = Instant::now(); f(); let d = t.elapsed().as_nanos() as f64;
-        cold.push(d); acc += d; if acc > secs * 0.4e9 { break; }
-    }
-    let mut tail: Vec<f64> = cold[cold.len().saturating_sub(10)..].to_vec();
-    tail.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let est = tail[tail.len() / 2].max(1.0);
-    let cap = if nmax > 0 { nmax.min(b.nmax) } else { b.nmax };
-    let n = ((secs * 1e9 / (est * batch as f64)) as usize).clamp(b.nmin, cap);
-    let mut s = Vec::with_capacity(n);
-    for _ in 0..n {
+pub fn bench(out: &mut dyn Write, imp: &str, algo: &str, c: &mut dyn ControlUpdate, b: &Budget, batch: usize) {
+    let mut timed = |calls: usize| {
         let t = Instant::now();
-        for _ in 0..batch { f(); }
-        s.push(t.elapsed().as_nanos() as f64 / batch as f64);
-    }
+        for _ in 0..calls { black_box(c.update()); }
+        t.elapsed().as_nanos() as f64
+    };
+    let mut cold = Vec::new(); let mut spent = 0.0;
+    while cold.len() < b.cold_calls && spent < b.cold_seconds * 1e9 { let d = timed(1); cold.push(d); spent += d; }
+    let mut s = Vec::with_capacity(b.max_samples); spent = 0.0;
+    while s.len() < b.max_samples && (s.len() < b.min_samples || spent < b.seconds * 1e9) { let d = timed(batch); s.push(d / batch as f64); spent += d; }
+    let n = s.len();
     writeln!(out, "{{\"impl\":\"{}\",\"lang\":\"Rust\",\"algo\":\"{}\",\"batch\":{},\"ns\":[{}],\"cold\":[{}]}}", imp, algo, batch, js(&s), js(&cold)).unwrap();
     out.flush().unwrap();
     let mut c = s.clone(); c.sort_by(|a, b| a.partial_cmp(b).unwrap());

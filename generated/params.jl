@@ -41,3 +41,6 @@ const L40 = 518.3264943798558
 const CHECK_CALLS = Dict("pid" => 1000, "lqr" => 2, "mpc10" => 2, "mpc20" => 2, "mpc40" => 2, "mppi" => 3, "mv2" => 2, "mv4" => 2, "mv8" => 2, "mv16" => 2, "mv32" => 2, "mv64" => 2, "mv128" => 2, "mv256" => 2, "mv512" => 2)
 const MPC = Dict(10 => (H = H10, F = F10, L = L10, iters = IT10), 20 => (H = H20, F = F20, L = L20, iters = IT20), 40 => (H = H40, F = F40, L = L40, iters = IT40))
 const MV = [(n = 2, batch = 1000), (n = 4, batch = 1000), (n = 8, batch = 1000), (n = 16, batch = 256), (n = 32, batch = 64), (n = 64, batch = 16), (n = 128, batch = 4), (n = 256, batch = 1), (n = 512, batch = 1)]
+struct Budget; seconds::Float64; min_samples::Int; max_samples::Int; cold_calls::Int; cold_seconds::Float64; end
+const FULL = Budget(2.5, 30, 5000, 200, 1.0)
+const QUICK = Budget(0.05, 3, 50, 3, 0.02)

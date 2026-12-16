@@ -36,13 +36,13 @@ jobs:
       - name: Validate
         run: |
           set -o pipefail
-          make check REQUIRE=all 2>&1 | tee build-check.log
+          make check LANGUAGES=all 2>&1 | tee build-check.log
           { echo '### Correctness check'; echo; echo '```'; sed -n '/^language /,$p' build-check.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Run the benchmark
         run: |
           RUN="gha-ubuntu-24.04-$(date +%F)"
           echo "RUN=$RUN" >> "$GITHUB_ENV"
-          make bench RUN="$RUN" LABEL="GitHub Actions ubuntu-24.04 runner, $(nproc) vCPUs (all five languages)"
+          make bench LANGUAGES=all RUN="$RUN" LABEL="GitHub Actions ubuntu-24.04 runner, $(nproc) vCPUs (all five languages)"
       - uses: actions/upload-artifact@v4
         with:
           name: results-${{ env.RUN }}

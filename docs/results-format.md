@@ -4,7 +4,7 @@ A run is a directory `results/<run-id>/`:
 
 | file | contents |
 |---|---|
-| `machine.json` | label, date, CPU, core count, OS, toolchain versions, build flags, commit, notes |
+| `machine.json` | label, date, CPU, core count, OS, commit (`-dirty`: with uncommitted changes), the timing protocol used, notes, and for each language what its runner reports: `compiler`, `flags`, `threads`, `libraries`. Result sets from 2026-12-15 and earlier have `toolchains` and `flags` instead; those flags were fixed text |
 | `bench-<language>.jsonl` | one timing record per line (below) |
 | `loop-<scenario>.json` | JSON array of wake-up lateness in ns per tick; scenarios `cpp_idle`, `py_idle`, `cpp_load`, `py_load`, `cpp_fifo_load` |
 | `sweep-<language>.json` | only in result sets from 2026-12-15 and earlier: `{"sizes": [...], "<impl>": [ns per size, ...]}` for the matrix-vector product, now the `mv2` to `mv512` timing records |
@@ -20,7 +20,7 @@ A run is a directory `results/<run-id>/`:
 - `ns`: steady-state samples in nanoseconds. If `batch` > 1, each sample is the mean of `batch` consecutive calls.
 - `cold`: the first calls, one by one, in order (includes JIT compilation).
 
-## Check record (written by `check` mode, read by tools/validate.py)
+## Check record (written by `check` mode, read by tools/run.py)
 
 ```json
 {"impl": "rs-nalgebra", "lang": "Rust", "algo": "lqr", "value": [[-0.918, 2.856, 0.0627, -0.920], [-0.918, 2.856, 0.0627, -0.920]]}

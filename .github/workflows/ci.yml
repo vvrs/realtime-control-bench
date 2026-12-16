@@ -46,11 +46,11 @@ jobs:
       - name: Validate every implementation against the reference
         run: |
           set -o pipefail
-          make check REQUIRE=all 2>&1 | tee build-check.log
+          make check LANGUAGES=all 2>&1 | tee build-check.log
           { echo '### Correctness check'; echo; echo '```'; sed -n '/^language /,$p' build-check.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Quick timing run (smoke test, not a measurement)
-        run: make bench QUICK=--quick RUN=ci-smoke LABEL="CI smoke test"
+        run: make bench LANGUAGES=all QUICK=--quick RUN=ci-smoke LABEL="CI smoke test"
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -70,7 +70,4 @@ jobs:
       - name: System packages
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-12 libeigen3-dev cmake python3-numpy python3-yaml
       - name: Build and validate
-        run: |
-          make build-cpp CXX=g++-12
-          build/cpp/rtcb_cpp check --out cpp.jsonl
-          /usr/bin/python3 tools/validate.py --require C++ cpp.jsonl
+        run: make check LANGUAGES=C++ CXX=g++-12 PY=/usr/bin/python3

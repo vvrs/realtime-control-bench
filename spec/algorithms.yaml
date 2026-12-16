@@ -1,7 +1,7 @@
 # Single source of truth for the benchmark: the problem data, and the catalogue of everything the benchmark contains
-# (algorithms, languages with their implementations, loop-jitter scenarios).
+# (timing protocol, algorithms, languages with their implementations, loop-jitter scenarios).
 # Every implementation (impl/<language>) reads the problem data from the files that spec/generate.py writes from this one,
-# and is checked against generated/reference.json by tools/validate.py. The page shows the catalogue's names, in its order.
+# and is checked against generated/reference.json by tools/run.py. The page shows the catalogue's names, in its order.
 
 problem:
   cartpole: {mc: 1.0, mp: 0.1, l: 0.5, g: 9.81}       # cart mass, pole mass, pole half-length (gym convention)
@@ -19,8 +19,15 @@ problem:
     batch: {2: 1000, 4: 1000, 8: 1000, 16: 256, 32: 64, 64: 16, 128: 4, 256: 1, 512: 1}   # calls per timing sample at each n
   normals: {n: 1021, seed: 11}                          # standard normals: MPPI's noise in `check`, and mv's data; n is prime, so rows differ
 
+# Timing protocol, the same for every implementation. The first `cold_calls` calls are timed one by one, or as many as fit in
+# `cold_seconds`. Then samples are taken until they add up to `seconds` or there are `max_samples`, but at least `min_samples`.
+# `quick` is the smoke test. tools/run.py fails a run whose records don't follow this.
+protocol:
+  full: {seconds: 2.5, min_samples: 30, max_samples: 5000, cold_calls: 200, cold_seconds: 1.0}
+  quick: {seconds: 0.05, min_samples: 3, max_samples: 50, cold_calls: 3, cold_seconds: 0.02}
+
 # `check` runs the same control update that `bench` times, `calls` times in a row, and records the
-# full output of every call; tools/validate.py compares them with the reference within atol + rtol * |reference|.
+# full output of every call; tools/run.py compares them with the reference within atol + rtol * |reference|.
 algorithms:
   - id: pid
     name: PID
@@ -84,8 +91,12 @@ algorithms:
     summary: As mv2 with a 512x512 matrix.
     check: {calls: 2, what: "y (512 values)", atol: 1.0e-9, rtol: 1.0e-9}
 
-# Every implementation, under the language whose Runner has it. `algorithms` lists what it computes; `mpc*` means every id
-# that starts with mpc. tools/validate.py compares this list with what the Runners report, so a missing one gets noticed.
+# Every language: how to build and start its Runner (shell commands, from the repository root), and its implementations.
+#   needs:      program that must be on PATH; without it tools/run.py skips the language
+#   colour:     a colour variable of site/index.html
+#   file:       its results are in bench-<file>.jsonl (default: the name in lower case)
+# Every implementation is under the language whose Runner has it. `algorithms` lists what it computes; `mpc*` means every id
+# that starts with mpc. tools/run.py compares this list with what the Runners report, so a missing one gets noticed.
 #   name:       what the page calls it, next to its language
 #   short:      label in the matrix-vector chart, where the language is not shown (default: name)
 #   reference:  `optimum` for a QP library, which converges to the true optimum rather than to the fixed-iteration FISTA
@@ -93,7 +104,8 @@ algorithms:
 optimum_atol: 5.0e-3
 languages:
   - name: Python
-    colour: teal                                        # a colour variable of site/index.html
+    colour: teal
+    run: env PYTHONPATH=impl/python {python} -m rtcb     # {python}: the one that runs tools/run.py
     implementations:
       py-pure: {name: plain, short: Python plain, algorithms: [pid, lqr, mpc*, mppi, mv*]}
       py-numpy: {name: NumPy, algorithms: [pid, lqr, mpc*, mppi, mv*]}
@@ -104,10 +116,15 @@ languages:
       py-cvxpy: {name: cvxpy → OSQP, algorithms: [mpc*], reference: optimum}
   - name: JavaScript
     colour: mustard
+    file: js
+    needs: node
+    run: node impl/js/bench.js
     implementations:
       js-plain: {name: "V8, typed arrays", short: JavaScript, algorithms: [pid, lqr, mpc*, mppi, mv*]}
   - name: Julia
     colour: plum
+    needs: julia
+    run: julia --project=impl/julia -t auto impl/julia/bench.jl
     implementations:
       jl-plain: {name: plain loops, short: Julia loops, algorithms: [pid, lqr, mpc*, mppi, mv*]}
       jl-blas: {name: LinearAlgebra (BLAS), short: Julia BLAS, algorithms: [mpc*, mv*]}
@@ -115,6 +132,10 @@ languages:
       jl-threads: {name: "Threads, all threads", algorithms: [mppi]}
   - name: C++
     colour: blue
+    file: cpp
+    needs: cmake
+    build: cmake -S impl/cpp -B build/cpp -DCMAKE_BUILD_TYPE=Release && cmake --build build/cpp -j
+    run: build/cpp/rtcb_cpp
     implementations:
       cpp-plain: {name: plain loops, short: C++ loops, algorithms: [pid, lqr, mpc*, mppi, mv*]}
       cpp-eigen: {name: "Eigen, fixed size", algorithms: [lqr, mpc*, mppi]}
@@ -122,6 +143,9 @@ languages:
       cpp-omp: {name: "OpenMP, all threads", algorithms: [mppi]}
   - name: Rust
     colour: rust
+    needs: cargo
+    build: cd impl/rust && cargo build --release        # from there, or cargo ignores .cargo/config.toml (target-cpu=native)
+    run: impl/rust/target/release/rtcb_rs
     implementations:
       rs-plain: {name: plain loops, short: Rust loops, algorithms: [pid, lqr, mpc*, mppi, mv*]}
       rs-nalgebra: {name: nalgebra, algorithms: [lqr, mpc*]}

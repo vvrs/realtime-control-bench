@@ -1,10 +1,11 @@
-// rtcb_cpp {bench,check,list} [--quick] [--algos a,b] [--impls x,y] [--out FILE]
+// rtcb_cpp {bench,check,list,info} [--quick] [--algos a,b] [--impls x,y] [--out FILE]
 #include <cstdlib>
 #include <set>
 #include <sstream>
 #include <string>
 #include "algorithms.hpp"
 #include "harness.hpp"
+#include "info.hpp"
 #include "matvec.hpp"
 
 using namespace rtcb;
@@ -12,7 +13,7 @@ using namespace rtcb;
 struct Entry {
   std::string impl, algo;
   std::function<ControlUpdate(Noise)> make;
-  int batch = 1; double scale = 1.0; int nmax = 0;
+  int batch = 1;
 };
 
 static int check_calls(const std::string& algo) {
@@ -40,22 +41,24 @@ static std::vector<Entry> registry() {
   R.push_back({"cpp-eigen", "lqr", [](Noise) { return update_of<LqrEigen>(); }, 1000});
   R.push_back({"cpp-eigen-dyn", "lqr", [](Noise) { return update_of<LqrEigenDyn>(); }, 1000});
   [&R]<int... N>(std::integer_sequence<int, N...>) { (add_mpc<N>(R), ...); }(MpcHorizons{});
-  R.push_back({"cpp-plain", "mppi", [](Noise n) { return update_of<Mppi>(n, false); }, 1, 1.2, 2000});
-  R.push_back({"cpp-eigen", "mppi", [](Noise n) { return update_of<MppiEigen>(n); }, 1, 1.2, 2000});
+  R.push_back({"cpp-plain", "mppi", [](Noise n) { return update_of<Mppi>(n, false); }});
+  R.push_back({"cpp-eigen", "mppi", [](Noise n) { return update_of<MppiEigen>(n); }});
 #ifdef _OPENMP
-  R.push_back({"cpp-omp", "mppi", [](Noise n) { return update_of<Mppi>(n, true); }, 1, 1.2, 2000});
+  R.push_back({"cpp-omp", "mppi", [](Noise n) { return update_of<Mppi>(n, true); }});
 #endif
   for (const auto [n, batch] : MV) {
     const std::string algo = "mv" + std::to_string(n);
-    R.push_back({"cpp-plain", algo, [n](Noise) { return mv_plain(n); }, batch, 0.2});
-    R.push_back({"cpp-eigen-dyn", algo, [n](Noise) { return mv_eigen_dyn(n); }, batch, 0.2});
+    R.push_back({"cpp-plain", algo, [n](Noise) { return mv_plain(n); }, batch});
+    R.push_back({"cpp-eigen-dyn", algo, [n](Noise) { return mv_eigen_dyn(n); }, batch});
   }
   return R;
 }
 
 int main(int argc, char** argv) {
-  if (argc < 2) { std::fprintf(stderr, "usage: %s {bench,check,list} [--quick] [--algos a,b] [--impls x,y] [--out FILE]\n", argv[0]); return 2; }
-  const std::string mode = argv[1]; bool quick = false; std::set<std::string> algos, impls; std::string outp = "-";
+  if (argc < 2) { std::fprintf(stderr, "usage: %s {bench,check,list,info} [--quick] [--algos a,b] [--impls x,y] [--out FILE]\n", argv[0]); return 2; }
+  const std::string mode = argv[1];
+  if (mode == "info") { info(); return 0; }
+  bool quick = false; std::set<std::string> algos, impls; std::string outp = "-";
   for (int i = 2; i < argc; i++) {
     const std::string a = argv[i];
     if (a == "--quick") quick = true;
@@ -65,12 +68,11 @@ int main(int argc, char** argv) {
   }
   FILE* out = outp == "-" ? stdout : std::fopen(outp.c_str(), mode == "bench" ? "a" : "w");
   if (!out) { std::perror("open output"); return 1; }
-  const Budget b = quick ? Budget::quick() : Budget();
   for (auto& e : registry()) {
     if ((!algos.empty() && !algos.contains(e.algo)) || (!impls.empty() && !impls.contains(e.impl))) continue;
     if (mode == "list") std::printf("%-14s %s\n", e.impl.c_str(), e.algo.c_str());
     else if (mode == "check") check(out, e.impl, e.algo, e.make(Noise::fixed), check_calls(e.algo));
-    else if (mode == "bench") bench(out, e.impl, e.algo, e.make(Noise::random), b, e.batch, quick ? 1.0 : e.scale, quick ? 0 : e.nmax);
+    else if (mode == "bench") bench(out, e.impl, e.algo, e.make(Noise::random), quick ? params::QUICK : params::FULL, e.batch);
   }
   if (out != stdout) std::fclose(out);
   return 0;

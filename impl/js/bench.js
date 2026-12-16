@@ -1,4 +1,4 @@
-// node bench.js {bench,check,list} [--quick] [--algos a,b] [--impls x,y] [--out FILE]
+// node bench.js {bench,check,list,info} [--quick] [--algos a,b] [--impls x,y] [--out FILE]
 // Times site/ctl.js: the exact code the web page runs in the browser, plus a matrix-vector product.
 'use strict';
 const fs = require('fs');
@@ -17,23 +17,20 @@ const write = outp === '-' ? (s) => process.stdout.write(s) : (s) => fs.appendFi
 if (outp !== '-' && mode === 'check') fs.writeFileSync(outp, '');
 
 const now = () => Number(process.hrtime.bigint());
-const B = quick ? { seconds: 0.05, nmax: 50, nmin: 3, ncold: 3 } : { seconds: 2.5, nmax: 5000, nmin: 8, ncold: 200 };
+const B = quick ? P.protocol.quick : P.protocol.full;
 
 // Runs the control update `bench` times, `calls` times in a row, and records the full output of every call.
 function check(impl, algo, fn, calls) {
   write(JSON.stringify({ impl, lang: 'JavaScript', algo, value: Array.from({ length: calls }, () => Array.from(fn())) }) + '\n');
 }
 
-function bench(impl, algo, fn, batch = 1, scale = 1, nmax = 0) {
-  const secs = B.seconds * (quick ? 1 : scale);
-  const cold = []; let acc = 0;
-  for (let i = 0; i < B.ncold; i++) { const t = now(); fn(); const d = now() - t; cold.push(d); acc += d; if (acc > secs * 0.4e9) break; }
-  const tail = cold.slice(-10).sort((a, b) => a - b); const est = Math.max(1, tail[tail.length >> 1]);
-  const cap = nmax && !quick ? Math.min(nmax, B.nmax) : B.nmax;
-  const n = Math.min(cap, Math.max(B.nmin, Math.floor((secs * 1e9) / (est * batch))));
-  const s = new Array(n);
-  for (let i = 0; i < n; i++) { const t = now(); for (let b = 0; b < batch; b++) fn(); s[i] = (now() - t) / batch; }
-  write(JSON.stringify({ impl, lang: 'JavaScript', algo, batch, ns: s.map((v) => +v.toFixed(1)), cold: cold.slice(0, 200) }) + '\n');
+function bench(impl, algo, fn, batch) {
+  const timed = (calls) => { const t = now(); for (let b = 0; b < calls; b++) fn(); return now() - t; };
+  const cold = [], s = [];
+  for (let spent = 0; cold.length < B.cold_calls && spent < B.cold_seconds * 1e9;) { const d = timed(1); cold.push(d); spent += d; }
+  for (let spent = 0; s.length < B.max_samples && (s.length < B.min_samples || spent < B.seconds * 1e9);) { const d = timed(batch); s.push(d / batch); spent += d; }
+  const n = s.length;
+  write(JSON.stringify({ impl, lang: 'JavaScript', algo, batch, ns: s.map((v) => +v.toFixed(1)), cold }) + '\n');
   const c = [...s].sort((a, b) => a - b);
   console.log(`  ${impl.padEnd(15)} ${algo.padEnd(7)} n=${String(n).padStart(5)}  p50=${(c[n >> 1] / 1e3).toFixed(3).padStart(11)} us  p99=${(c[Math.min(n - 1, Math.floor(n * 0.99))] / 1e3).toFixed(3).padStart(11)} us  first=${(cold[0] / 1e3).toFixed(1).padStart(10)} us`);
 }
@@ -61,15 +58,19 @@ const registry = [
     make: () => { const u = new Float64Array(M), x = Float64Array.from(x12); return () => { x[0] += 1e-300; return C.lqr(K12, x, u, M, N12); }; } },
   ...Object.keys(P.mpc).map(Number).map((N) => ({ impl: 'js-plain', algo: 'mpc' + N,
     make: () => { const { m, mpc } = mpcOf(N); return () => { mpc.solve(x0, m.iters, false); return mpc.u; }; } })),
-  { impl: 'js-plain', algo: 'mppi', scale: 1.2, nmax: 2000,
+  { impl: 'js-plain', algo: 'mppi',
     make: (noise) => { const m = C.makeMPPI({ ...P.mppi, umax: P.umax, p: P.cartpole, rng: noise === 'fixed' ? fixedNoise() : null }); return () => { m.solve(x0, false); return m.Un; }; } },
-  ...Object.entries(P.mv).map(([n, batch]) => ({ impl: 'js-plain', algo: 'mv' + n, batch, scale: 0.2, make: () => matvec(+n) })),
+  ...Object.entries(P.mv).map(([n, batch]) => ({ impl: 'js-plain', algo: 'mv' + n, batch, make: () => matvec(+n) })),
 ];
 
-if (!['bench', 'check', 'list'].includes(mode)) { console.error('usage: node bench.js {bench,check,list} [--quick] [--algos a,b] [--impls x,y] [--out FILE]'); process.exit(2); }
+if (mode === 'info') { // what this process runs on, for the result set's machine.json
+  console.log(JSON.stringify({ compiler: `Node ${process.version}`, flags: process.execArgv.join(' '), threads: 1, libraries: { V8: process.versions.v8 } }));
+  process.exit(0);
+}
+if (!['bench', 'check', 'list'].includes(mode)) { console.error('usage: node bench.js {bench,check,list,info} [--quick] [--algos a,b] [--impls x,y] [--out FILE]'); process.exit(2); }
 for (const r of registry) {
   if ((algos && !algos.includes(r.algo)) || (impls && !impls.includes(r.impl))) continue;
   if (mode === 'list') console.log(`${r.impl.padEnd(14)} ${r.algo}`);
   else if (mode === 'check') check(r.impl, r.algo, r.make('fixed'), P.check_calls[r.algo]);
-  else bench(r.impl, r.algo, r.make('random'), r.batch || 1, r.scale || 1, r.nmax || 0);
+  else bench(r.impl, r.algo, r.make('random'), r.batch || 1);
 }

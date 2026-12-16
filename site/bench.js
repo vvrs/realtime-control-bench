@@ -205,12 +205,10 @@
 
   function renderAll() { matrix(); algoSeg(); chart(); hist(); warm(); }
   function meta() {
-    const m = S.D.meta || {}, t = m.toolchains || {}, dl = $('metaDl'); dl.textContent = '';
+    const m = S.D.meta, dl = $('metaDl'); dl.textContent = '';
+    const build = (l) => [l.compiler, l.flags, l.threads > 1 && l.threads + ' threads', ...Object.entries(l.libraries).map(([name, v]) => name + ' ' + v)].filter(Boolean).join(', ');
     const rows = [['Result set', m.label || S.D.id], ['Machine', `${m.cpu || '?'}, ${m.logical_cpus || '?'} logical CPUs, ${m.os || ''}${m.github_actions ? ' (GitHub Actions runner)' : ''}`],
-      ['C++', [t.gpp, m.flags && m.flags.cpp, t.eigen && 'Eigen ' + t.eigen].filter(Boolean).join(', ')],
-      ['Rust', [t.rustc, m.flags && m.flags.rust].filter(Boolean).join(', ')],
-      ['Python', `CPython ${t.python || '?'}, NumPy ${t.numpy || '?'}, Numba ${t.numba || '?'}, OSQP ${t.osqp || '?'}, Clarabel ${t.clarabel || '?'}, cvxpy ${t.cvxpy || '?'}`],
-      ['Julia', t.julia || 'not measured'], ['JavaScript', `Node ${t.node || '?'} (V8); the page runs the same file`],
+      ...Object.entries(m.languages).map(([name, l]) => [name, build(l)]),
       ['MPC iterations', `N = 10: ${S.D.mpc_iters['10']}, N = 20: ${S.D.mpc_iters['20']}, N = 40: ${S.D.mpc_iters['40']} (fixed; within 3×10⁻³ N of the optimum)`],
       ['Measured', [m.date, m.commit && 'commit ' + m.commit].filter(Boolean).join(', ')]];
     if (m.notes) rows.push(['Notes', m.notes]);

@@ -50,4 +50,7 @@ struct MvSize { int n, batch; };
 constexpr MvSize MV[9] = {{2, 1000}, {4, 1000}, {8, 1000}, {16, 256}, {32, 64}, {64, 16}, {128, 4}, {256, 1}, {512, 1}};
 struct CheckCalls { const char* algo; int calls; };
 constexpr CheckCalls CHECK_CALLS[15] = {{"pid", 1000}, {"lqr", 2}, {"mpc10", 2}, {"mpc20", 2}, {"mpc40", 2}, {"mppi", 3}, {"mv2", 2}, {"mv4", 2}, {"mv8", 2}, {"mv16", 2}, {"mv32", 2}, {"mv64", 2}, {"mv128", 2}, {"mv256", 2}, {"mv512", 2}};
+struct Budget { double seconds; int min_samples, max_samples, cold_calls; double cold_seconds; };
+constexpr Budget FULL = {2.5, 30, 5000, 200, 1.0};
+constexpr Budget QUICK = {0.05, 3, 50, 3, 0.02};
 }  // namespace params

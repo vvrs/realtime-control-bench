@@ -25,7 +25,8 @@
  },
  "flags": {
   "cpp": "-O3 -march=native (CMake Release), OpenMP",
-  "rust": "--release, target-cpu=native",
+  "rust": "--release, without target-cpu=native (see notes)",
   "julia": "-O2 default, -t auto"
- }
+ },
+ "notes": "Rust was built for a generic x86-64 CPU by mistake, while C++ was built for this one, so most Rust times are too long, nalgebra's most of all."
 }

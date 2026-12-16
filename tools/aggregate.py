@@ -40,6 +40,20 @@ def old_sweep(run: pathlib.Path) -> dict:
     return {"cpp-eigen-dyn" if k == "cpp-eigen" else k: v for k, v in sweep.items()}  # Eigen's size was dynamic there too
 
 
+def old_languages(machine: dict) -> dict:
+    """What machine.json has under `languages`, for result sets from 2026-12-15 and earlier. Their flags were fixed text."""
+    tools, flags = machine.get("toolchains", {}), machine.get("flags", {})
+    packages = ("numpy", "scipy", "numba", "osqp", "clarabel", "cvxpy")
+    found = {
+        "Python": ("CPython " + tools.get("python", "?"), "", {k: tools[k] for k in packages if tools.get(k)}),
+        "JavaScript": (tools.get("node") and "Node " + tools["node"], "", {}),
+        "Julia": (tools.get("julia"), flags.get("julia", ""), {}),
+        "C++": (tools.get("gpp"), flags.get("cpp", ""), {"Eigen": tools["eigen"]} if tools.get("eigen") else {}),
+        "Rust": (tools.get("rustc"), flags.get("rust", ""), {}),
+    }
+    return {name: dict(compiler=c, flags="" if f == "-" else f, libraries=libs) for name, (c, f, libs) in found.items() if c}
+
+
 def in_order(ids, catalogued) -> list:
     """The catalogue's order, then ids it doesn't have."""
     return [i for i in catalogued if i in ids] + sorted(i for i in ids if i not in catalogued)
@@ -79,7 +93,9 @@ def aggregate(run: pathlib.Path, spec: dict) -> dict:
     series = [dict(impl=i, lang=e["language"], name=e.get("short", e["name"]), ns=mv[i]) for i, e in impls.items() if i in mv]
     algos = in_order({algo for _, algo in runs}, cat.algorithms)
     machine = json.loads((run / "machine.json").read_text()) if (run / "machine.json").exists() else {}
-    return dict(id=run.name, meta=machine, edges=dict(lo=0, per_decade=12), colours=cat.languages,
+    built = machine.get("languages") or old_languages(machine)
+    machine["languages"] = {name: built[name] for name in languages if name in built}
+    return dict(id=run.name, meta=machine, edges=dict(lo=0, per_decade=12), colours={name: lang["colour"] for name, lang in cat.languages.items()},
                 algorithms=[dict(id=a, name=cat.algorithms.get(a, {}).get("name", a)) for a in algos],
                 runs=[runs[i, a] for i in impls for a in algos if (i, a) in runs],
                 loops=loops, sweep=dict(sizes=sizes, series=series),

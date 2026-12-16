@@ -15,7 +15,7 @@ Fixed iteration counts and identical data make the comparison about *the cost of
 
 ## Correctness
 
-`check` mode runs **the same control update that `bench` times**, several times in a row, and records the full output of every call. [`tools/validate.py`](../tools/validate.py) compares them with [`generated/reference.json`](../generated/reference.json):
+`check` mode runs **the same control update that `bench` times**, several times in a row, and records the full output of every call. [`tools/run.py`](../tools/run.py) compares them with [`generated/reference.json`](../generated/reference.json):
 
 | algorithm | calls | compared after every call | tolerance |
 |---|---|---|---|
@@ -26,20 +26,22 @@ Fixed iteration counts and identical data make the comparison about *the cost of
 | MPPI | 3 | all 30 values of the input sequence | 1e-9 absolute + 1e-9 relative |
 | matrix-vector product | 2 | all n outputs | 1e-9 absolute + 1e-9 relative |
 
-The spec also lists which algorithms each implementation computes. An output that is not listed fails the check; a listed one that is missing is named, and fails it in CI.
+The spec also lists which algorithms each implementation computes. An output that is not listed fails the check; a listed one that is missing is named, and fails it when its language was asked for (`LANGUAGES=all` in CI).
 
 MPPI draws random noise when it is timed, so no two languages would agree. For `check`, its noise source is swapped for a fixed table (`normals` in the spec); everything after the draw, including the threaded rollouts, is the timed code. Three calls are needed because the input limit first acts on the stored sequence in the third. The random draws themselves are the one part that is not checked.
 
 Differences that remain come from floating-point summation order: SIMD in Eigen, nalgebra and BLAS, and FMA contraction.
 
-## Timing protocol (identical in every language)
+## Timing protocol (identical for every implementation)
 
-1. **Cold calls.** Up to 40 calls are timed one by one (200 in JavaScript, where tiered JIT takes longer). They are stored as `cold`, so the first call shows JIT compilation (Numba, Julia, V8) and cache warm-up. Julia's first call is timed through dynamic dispatch (`invokelatest`) before the specialized harness runs; otherwise compilation would happen before the clock starts.
-2. **Sample count.** It is chosen so measuring takes ≈ 2.5 s, with a floor of 8 samples and a cap of 5,000. Very slow variants such as pure-Python MPC get a longer budget, and each size of the matrix-vector product gets 0.5 s.
+The numbers are in `protocol` in [`spec/algorithms.yaml`](../spec/algorithms.yaml), and every harness reads them from there. `tools/run.py` checks every record against them and fails the run if one doesn't follow.
+
+1. **Cold calls.** The first 200 calls are timed one by one, or as many as fit in 1 s. They are stored as `cold`, so the first call shows JIT compilation (Numba, Julia, V8) and cache warm-up. Julia's first call is timed through dynamic dispatch (`invokelatest`) before the specialized harness runs; otherwise compilation would happen before the clock starts.
+2. **Samples.** Sampling goes on until the samples add up to 2.5 s or there are 5,000 of them, with a minimum of 30. Result sets up to 2026-12-15 guessed the number from the last cold calls instead, which cut some short (JavaScript's LQR got 1,395 samples), and capped Python at 3,000 and MPPI at 2,000 or fewer.
 3. **Batching.** Work that takes under about a microsecond (PID, LQR, small matrix-vector products) is timed in batches of 4–1,000 calls, and each sample is the batch mean. This keeps the clock's own cost (20–60 ns) out of the result, but it also smooths the tail for those algorithms. For the matrix-vector product the batch depends only on n and is the same in every language (`mv` in the spec).
 4. **Clocks.** `perf_counter_ns` (Python), `std::chrono::steady_clock` (C++), `std::time::Instant` (Rust), `time_ns` (Julia), `process.hrtime.bigint` (Node).
 5. **Keeping the optimizer honest.** Inputs pass through an optimization barrier (`asm volatile` in C++, `std::hint::black_box` in Rust, a `Ref` in Julia), and the full output of every call counts as used, so no part of it can be optimized away.
-6. **Build flags.** C++: C++23, `-O3 -march=native` (CMake Release) and OpenMP. Rust: `--release` with `target-cpu=native`. Julia: default `-O2`, `-t auto`. Parallel variants use every logical CPU.
+6. **Build flags.** C++: C++23, `-O3 -march=native` (CMake Release) and OpenMP. Rust: `--release` with `target-cpu=native`. Julia: default `-O2`, `-t auto`. Parallel variants use every logical CPU. Each runner reports what it was really built with, and `machine.json` records that. In the 2026-12-15 GitHub Actions result set, Rust lacked `target-cpu=native`.
 
 Everything is stored, not summarized. The page shows medians, 1st–99th percentile ranges, the worst call, full log-binned histograms and the warm-up trace.
 

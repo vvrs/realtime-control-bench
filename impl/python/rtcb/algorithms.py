@@ -1,7 +1,7 @@
 """Python implementations of every benchmark algorithm: plain Python, NumPy, Numba, and QP libraries.
 
 Each entry in REGISTRY is an `Impl`: `make(noise)` returns a control update, the zero-argument callable that gets
-timed. It returns its full output, which is what `check` mode records for tools/validate.py.
+timed. It returns its full output, which is what `check` mode records for tools/run.py.
 `noise` is None for random draws, or the K x N array of fixed noise that `check` uses; only MPPI reads it.
 To add an algorithm or a variant, write the factory, append an `Impl`, and list it in spec/algorithms.yaml.
 """
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable
 
 import numpy as np
@@ -36,8 +36,6 @@ class Impl:
     algo: str            # algorithm id from spec/algorithms.yaml
     make: Callable[[np.ndarray | None], Callable[[], object]]
     batch: int = 1
-    scale: float = 1.0   # time-budget multiplier for very slow variants
-    kw: dict = field(default_factory=dict)
 
 
 # ============================================================ PID
@@ -415,24 +413,24 @@ def _registry() -> list[Impl]:
     ]
     for N in map(int, P["mpc"]):
         reg += [
-            Impl("py-pure", f"mpc{N}", lambda noise, N=N: _mpc_py(N), scale=1.6 if N < 40 else 3.2, kw={"nmin": 5}),
-            Impl("py-numpy", f"mpc{N}", lambda noise, N=N: _mpc_np(N), scale=1.2),
+            Impl("py-pure", f"mpc{N}", lambda noise, N=N: _mpc_py(N)),
+            Impl("py-numpy", f"mpc{N}", lambda noise, N=N: _mpc_np(N)),
             Impl("py-numba", f"mpc{N}", lambda noise, N=N: _mpc_nb(N)),
             Impl("py-osqp", f"mpc{N}", lambda noise, N=N: _osqp(N)),
-            Impl("py-cvxpy", f"mpc{N}", lambda noise, N=N: _cvxpy(N), scale=1.6, kw={"nmax": 800}),
+            Impl("py-cvxpy", f"mpc{N}", lambda noise, N=N: _cvxpy(N)),
             Impl("py-clarabel", f"mpc{N}", lambda noise, N=N: _clarabel(N)),
         ]
     reg += [
-        Impl("py-pure", "mppi", _mppi_py, scale=2.4, kw={"nmin": 10, "nmax": 40, "ncold": 3}),
-        Impl("py-numpy", "mppi", _mppi_np, scale=1.2, kw={"nmax": 1000}),
-        Impl("py-numba", "mppi", _mppi_nb, scale=1.2, kw={"nmax": 1500}),
-        Impl("py-numba-par", "mppi", lambda noise: _mppi_nb(noise, parallel=True), scale=1.2, kw={"nmax": 1500}),
+        Impl("py-pure", "mppi", _mppi_py),
+        Impl("py-numpy", "mppi", _mppi_np),
+        Impl("py-numba", "mppi", _mppi_nb),
+        Impl("py-numba-par", "mppi", lambda noise: _mppi_nb(noise, parallel=True)),
     ]
     for n, batch in ((int(n), batch) for n, batch in P["mv"].items()):
         reg += [
-            Impl("py-pure", f"mv{n}", lambda noise, n=n: _mv_py(n), batch=batch, scale=0.2),
-            Impl("py-numpy", f"mv{n}", lambda noise, n=n: _mv_np(n), batch=batch, scale=0.2),
-            Impl("py-numba", f"mv{n}", lambda noise, n=n: _mv_nb(n), batch=batch, scale=0.2),
+            Impl("py-pure", f"mv{n}", lambda noise, n=n: _mv_py(n), batch=batch),
+            Impl("py-numpy", f"mv{n}", lambda noise, n=n: _mv_np(n), batch=batch),
+            Impl("py-numba", f"mv{n}", lambda noise, n=n: _mv_nb(n), batch=batch),
         ]
     return reg
 

@@ -42,11 +42,12 @@ def build(spec: dict) -> tuple[dict, dict]:
     x12 = rng.normal(size=P["lqr"]["n"])
     ymeas = np.sin(np.arange(1024) * 0.01) * 0.5
     normals = np.random.default_rng(P["normals"]["seed"]).normal(size=P["normals"]["n"])
+    protocol = {name: {k: float(v) if k.endswith("seconds") else int(v) for k, v in b.items()} for name, b in spec["protocol"].items()}
     mv = {str(n): int(batch) for n, batch in P["mv"]["batch"].items()}
 
     data = dict(
         cartpole=cp, dt=P["mpc"]["dt"], A=A, B=B[:, 0], Q=P["mpc"]["Q"], R=P["mpc"]["R"], Pt=Pt, umax=umax, x0=x0,
-        mpc=mpc, K12=K12, x12=x12, pid=P["pid"], ymeas=ymeas, mppi=P["mppi"], mv=mv, normals=normals, check_calls=calls,
+        mpc=mpc, K12=K12, x12=x12, pid=P["pid"], ymeas=ymeas, mppi=P["mppi"], mv=mv, normals=normals, check_calls=calls, protocol=protocol,
     )
     # One list per algorithm: the full output of each of the `calls` control updates that `check` runs in a row.
     reference = {
@@ -172,6 +173,10 @@ def constants(d: dict) -> dict:
     return {**counts, **{k: [float(x) for x in np.ravel(v)] if isinstance(v, list) else float(v) for k, v in reals.items()}}
 
 
+def budget(b: dict) -> str:
+    return ", ".join(repr(b[k]) for k in ("seconds", "min_samples", "max_samples", "cold_calls", "cold_seconds"))
+
+
 def cpp(d: dict) -> str:
     out = ["#pragma once", f"// {HEADER}", "#include <utility>", "namespace params {"]
     for name, v in constants(d).items():
@@ -188,7 +193,9 @@ def cpp(d: dict) -> str:
     out += ["struct MvSize { int n, batch; };", f"constexpr MvSize MV[{len(d['mv'])}] = {{{sizes}}};"]
     calls = ", ".join(f'{{"{a}", {n}}}' for a, n in d["check_calls"].items())
     out += ["struct CheckCalls { const char* algo; int calls; };",
-            f"constexpr CheckCalls CHECK_CALLS[{len(d['check_calls'])}] = {{{calls}}};", "}  // namespace params"]
+            f"constexpr CheckCalls CHECK_CALLS[{len(d['check_calls'])}] = {{{calls}}};",
+            "struct Budget { double seconds; int min_samples, max_samples, cold_calls; double cold_seconds; };",
+            *(f"constexpr Budget {name.upper()} = {{{budget(b)}}};" for name, b in d["protocol"].items()), "}  // namespace params"]
     return "\n".join(out) + "\n"
 
 
@@ -203,6 +210,8 @@ def rust(d: dict) -> str:
     out.append(f"pub const CHECK_CALLS: [(&str, usize); {len(d['check_calls'])}] = [{calls}];")
     sizes = ", ".join(f"({n}, {batch})" for n, batch in d["mv"].items())
     out.append(f"pub const MV: [(usize, usize); {len(d['mv'])}] = [{sizes}];  // (n, batch)")
+    out.append("pub struct Budget { pub seconds: f64, pub min_samples: usize, pub max_samples: usize, pub cold_calls: usize, pub cold_seconds: f64 }")
+    out += [f"pub const {name.upper()}: Budget = Budget {{ {', '.join(f'{k}: {v!r}' for k, v in b.items())} }};" for name, b in d["protocol"].items()]
     each = " ".join(f"$m!({N}, H{N}, F{N}, L{N}, IT{N});" for N in d["mpc"])
     out.append(f"macro_rules! each_horizon {{ ($m:ident) => {{ {each} }}; }}  // calls $m with the condensed QP of every horizon")
     return "\n".join(out) + "\n"
@@ -218,6 +227,8 @@ def julia(d: dict) -> str:
     out.append(f"const CHECK_CALLS = Dict({', '.join(f'{json.dumps(a)} => {n}' for a, n in d['check_calls'].items())})")
     out.append(f"const MPC = Dict({', '.join(f'{N} => (H = H{N}, F = F{N}, L = L{N}, iters = IT{N})' for N in d['mpc'])})")
     out.append(f"const MV = [{', '.join(f'(n = {n}, batch = {batch})' for n, batch in d['mv'].items())}]")
+    out.append("struct Budget; seconds::Float64; min_samples::Int; max_samples::Int; cold_calls::Int; cold_seconds::Float64; end")
+    out += [f"const {name.upper()} = Budget({budget(b)})" for name, b in d["protocol"].items()]
     return "\n".join(out) + "\n"
 
 
